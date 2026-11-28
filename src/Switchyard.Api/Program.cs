@@ -133,10 +133,12 @@ app.MapCatalogueEndpoints();
 app.MapCheckoutEndpoints();
 app.MapOrderingEndpoints();
 
-// Operations endpoints have no authentication or role checks yet (ADR-0004 operations roles
-// arrive with the security milestone), so they are only mapped for local development.
+// Only mapped for local development: client-priced order creation trusts the caller's prices,
+// and the operations endpoints have no authentication or role checks yet (ADR-0004 operations
+// roles arrive with the security milestone).
 if (app.Environment.IsDevelopment())
 {
+    app.MapClientPricedOrderCreation();
     app.MapOperationsOrderEndpoints();
 }
 

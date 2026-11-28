@@ -163,6 +163,34 @@ public sealed class OrderingEndpointTests
         }
     }
 
+    [Theory]
+    [InlineData("Production")]
+    [InlineData("Staging")]
+    public async Task ClientPricedOrderCreationIsNotExposedOutsideDevelopment(string environment)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        using var application = new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder =>
+            {
+                builder.UseEnvironment(environment);
+                builder.ConfigureServices(services =>
+                {
+                    const string unused = "Host=localhost;Port=1;Database=unused;Username=unused;Password=unused";
+
+                    services.PostConfigure<OrderingDatabaseOptions>(options => options.ConnectionString = unused);
+                    services.PostConfigure<CatalogueDatabaseOptions>(options => options.ConnectionString = unused);
+                });
+            });
+        using var client = application.CreateClient();
+
+        // A well-formed request that Development would accept: the route itself must be absent.
+        using var request = CreateOrderRequest("checkout-production", quantity: 1);
+        using var response = await client.SendAsync(request, cancellationToken);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
     [Fact]
     public async Task RejectsInvalidCreateRequestBeforePersistence()
     {
