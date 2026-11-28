@@ -1,5 +1,6 @@
 import { CatalogueApiError, listProducts, type CatalogueProduct } from "@/lib/catalogue-api";
 import { formatMoney } from "@/lib/format";
+import { AddToBasketForm } from "./add-to-basket-form";
 
 function priceLabel(product: CatalogueProduct): string {
   const prices = product.variants.map((variant) => variant.unitPriceAmount);
@@ -49,18 +50,7 @@ export default async function ShopPage() {
               <h2 className="text-lg font-semibold">{product.name}</h2>
               <p className="mt-1 text-sm font-medium text-[var(--accent)]">{priceLabel(product)}</p>
               <p className="mt-3 flex-1 text-sm leading-6 text-[var(--muted)]">{product.description}</p>
-              {product.variants.length > 1 ? (
-                <ul className="mt-4 flex flex-wrap gap-2" aria-label={`${product.name} options`}>
-                  {product.variants.map((variant) => (
-                    <li
-                      key={variant.variantId}
-                      className="rounded-full border border-[var(--border)] px-3 py-1 text-xs text-[var(--muted)]"
-                    >
-                      {variant.name}
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
+              <AddToBasketForm product={product} />
             </li>
           ))}
         </ul>

@@ -38,4 +38,31 @@ public sealed class EfCatalogueProductQueries : ICatalogueProductQueries
 
         return products;
     }
+
+    public async Task<IReadOnlyList<CatalogueSellableVariant>> GetSellableVariantsAsync(
+        IReadOnlyCollection<string> skuCodes, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(skuCodes);
+
+        if (skuCodes.Count == 0)
+        {
+            return [];
+        }
+
+        var requested = skuCodes.Distinct(StringComparer.Ordinal).ToArray();
+
+        return await _dbContext.Products
+            .AsNoTracking()
+            .Where(product => product.IsPublished)
+            .SelectMany(
+                product => product.Variants.Where(variant => variant.IsActive && requested.Contains(variant.SkuCode)),
+                (product, variant) => new CatalogueSellableVariant(
+                    variant.SkuCode,
+                    product.Name,
+                    variant.Name,
+                    product.Variants.Count(candidate => candidate.IsActive) > 1,
+                    variant.UnitPriceAmount,
+                    variant.Currency))
+            .ToListAsync(cancellationToken);
+    }
 }
