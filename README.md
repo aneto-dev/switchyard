@@ -27,6 +27,7 @@ Implemented so far:
 - return requests, receipts and refund status on the Operations order detail
 - Catalogue context with a public product listing and a repeatable synthetic demo range
 - customer-web shop page listing products, options and prices
+- catalogue-priced checkout endpoint and a cookie-held basket in customer-web
 - idempotent order acceptance backed by PostgreSQL
 - Inventory stock and reservation domain model
 - durable reservation request idempotency
@@ -234,7 +235,20 @@ The endpoint is public in every environment, since browsing needs no identity. I
 
 The demo range is synthetic and lives in `infrastructure/local/seed/catalogue-demo.sql`, loaded with `./scripts/seed-demo-catalogue.ps1`. It is kept out of the migrations so demo data never becomes schema history, and it can be re-run safely. Catalogue has no domain project yet: this slice is read-only, so the invariants (unique slugs and SKUs, positive prices, ISO currency codes) are database constraints until product management or pricing changes need domain behaviour.
 
-Orders are still priced from the request body. Pricing checkout from Catalogue comes with the basket and checkout slice.
+## Basket and checkout
+
+```text
+POST /api/checkout
+Idempotency-Key: <one key per basket version>
+
+{ "lines": [ { "skuCode": "PUMP-001", "quantity": 2 } ] }
+```
+
+Customers send only SKUs and quantities. The API reads each SKU's current name and price through Catalogue's read query and passes those lines to Ordering's existing order handler, so Ordering never reads Catalogue's tables and the client never sets a price. Repeated SKUs are merged, each SKU is capped at 10 for the public demo, and SKUs that are unknown, inactive or on an unpublished product are rejected per line. The response matches `POST /api/orders`: `201` for a new order, `200` for a replay of the same key and basket, and `409` if the key is reused with different content, which includes a retry after a catalogue price change.
+
+`apps/customer-web` keeps the basket in an httpOnly cookie holding only SKUs, quantities and a checkout key. The key changes whenever the basket changes, so a repeated "Place order" replays the same order while a changed basket is a new checkout. Prices on the basket page are read fresh from the catalogue for review; the order total always comes from the API. The confirmation page shows the order number and total from the checkout response rather than reading the order back, because customer order pages wait for customer identity (ADR-0004).
+
+`POST /api/orders` still accepts client-supplied names and prices. It predates Catalogue and is used by the ordering tests; it should be restricted before a public deployment.
 
 ## Ordering API
 

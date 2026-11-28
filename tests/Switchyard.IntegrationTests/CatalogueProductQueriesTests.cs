@@ -50,6 +50,24 @@ public sealed class CatalogueProductQueriesTests
         Assert.Equal(["54 cm", "56 cm", "58 cm"], roadBike.Variants.Select(variant => variant.Name));
         Assert.Equal([1299.99m, 1299.99m, 1349.99m], roadBike.Variants.Select(variant => variant.UnitPriceAmount));
         Assert.All(roadBike.Variants, variant => Assert.Equal("GBP", variant.Currency));
+
+        var priced = await queries.GetSellableVariantsAsync(["BIKE-001-56", "PUMP-001", "BIKE-001-56"], cancellationToken);
+
+        Assert.Collection(
+            priced.OrderBy(variant => variant.SkuCode, StringComparer.Ordinal),
+            bike =>
+            {
+                Assert.Equal("BIKE-001-56", bike.SkuCode);
+                Assert.Equal("Road Bike", bike.ProductName);
+                Assert.Equal("56 cm", bike.VariantName);
+                Assert.True(bike.ProductHasOptions);
+                Assert.Equal(1299.99m, bike.UnitPriceAmount);
+            },
+            pump =>
+            {
+                Assert.Equal("PUMP-001", pump.SkuCode);
+                Assert.False(pump.ProductHasOptions);
+            });
     }
 
     [Fact]
@@ -94,6 +112,14 @@ public sealed class CatalogueProductQueriesTests
         var saddle = Assert.Single(products);
         Assert.Equal("saddle", saddle.Slug);
         Assert.Equal(["SADDLE-S"], saddle.Variants.Select(variant => variant.SkuCode));
+
+        // Checkout pricing sees the same rules: only active variants of published products.
+        var sellable = await new EfCatalogueProductQueries(dbContext).GetSellableVariantsAsync(
+            ["SADDLE-S", "SADDLE-L", "PROTO-1", "RETIRED-1", "UNKNOWN"], cancellationToken);
+
+        var onlySaddle = Assert.Single(sellable);
+        Assert.Equal("SADDLE-S", onlySaddle.SkuCode);
+        Assert.False(onlySaddle.ProductHasOptions);
 
         // SKUs are shared identity with Ordering and Inventory, so the catalogue rejects duplicates.
         var duplicate = await Assert.ThrowsAsync<PostgresException>(() => ExecuteAsync(
