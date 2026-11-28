@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using Switchyard.Api.Catalogue;
+using Switchyard.Api.Checkout;
 using Switchyard.Api.Health;
 using Switchyard.Api.Operations;
 using Switchyard.Catalogue.Application.Products;
@@ -129,6 +130,7 @@ app.MapGet("/", () => Results.Ok(new
 }));
 
 app.MapCatalogueEndpoints();
+app.MapCheckoutEndpoints();
 app.MapOrderingEndpoints();
 
 // Operations endpoints have no authentication or role checks yet (ADR-0004 operations roles

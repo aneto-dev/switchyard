@@ -13,3 +13,11 @@ public sealed record CatalogueVariant(
     string Name,
     decimal UnitPriceAmount,
     string Currency);
+
+public sealed record CatalogueSellableVariant(
+    string SkuCode,
+    string ProductName,
+    string VariantName,
+    bool ProductHasOptions,
+    decimal UnitPriceAmount,
+    string Currency);
