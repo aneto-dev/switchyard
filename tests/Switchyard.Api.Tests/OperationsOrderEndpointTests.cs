@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Switchyard.Api.Operations;
+using Switchyard.Api.Catalogue;
 using Switchyard.Api.Ordering;
 using Switchyard.Fulfilment.Application.Requests;
 using Switchyard.Fulfilment.Infrastructure.Persistence;
@@ -305,6 +306,8 @@ public sealed class OperationsOrderEndpointTests
                 builder.ConfigureServices(services =>
                 {
                     services.PostConfigure<OrderingDatabaseOptions>(
+                        options => options.ConnectionString = connectionString);
+                    services.PostConfigure<CatalogueDatabaseOptions>(
                         options => options.ConnectionString = connectionString);
                     services.PostConfigure<FulfilmentDatabaseOptions>(
                         options => options.ConnectionString = connectionString);
