@@ -45,6 +45,7 @@ All notable Switchyard changes will be recorded here.
 - Returns and refunds on the Operations order detail: per-line returned quantities, return requests, receipts and refund status, read from Returns' own tables.
 - Catalogue context with products, variants and sellable prices, a public product listing endpoint, a repeatable synthetic demo seed and a customer-web shop page.
 - Catalogue-priced, idempotent checkout endpoint and a customer-web basket, checkout and order confirmation.
+- Demo stock for every catalogue SKU, loaded with the catalogue by a single repeatable seed script.
 
 ### Fixed
 

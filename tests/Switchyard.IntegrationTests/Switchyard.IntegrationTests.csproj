@@ -34,6 +34,6 @@
     <ProjectReference Include="..\..\src\Switchyard.Worker\Switchyard.Worker.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="..\..\infrastructure\local\seed\catalogue-demo.sql" Link="seed\catalogue-demo.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\infrastructure\local\seed\*.sql" LinkBase="seed" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

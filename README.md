@@ -167,12 +167,12 @@ Copy-Item .env.example .env
 npm ci
 docker compose -f infrastructure/local/compose.yml up -d postgres
 ./scripts/apply-catalogue-migrations.ps1
-./scripts/seed-demo-catalogue.ps1
 ./scripts/apply-ordering-migrations.ps1
 ./scripts/apply-inventory-migrations.ps1
 ./scripts/apply-payments-migrations.ps1
 ./scripts/apply-fulfilment-migrations.ps1
 ./scripts/apply-returns-migrations.ps1
+./scripts/seed-demo.ps1
 dotnet restore Switchyard.sln
 dotnet build Switchyard.sln -c Release --no-restore
 dotnet test Switchyard.sln -c Release --no-build
@@ -233,7 +233,7 @@ GET /api/catalogue/products
 
 The endpoint is public in every environment, since browsing needs no identity. It returns published products that have at least one active variant, ordered by name, with their active variants in display order. `apps/customer-web` renders them on its home page using `SWITCHYARD_API_URL`.
 
-The demo range is synthetic and lives in `infrastructure/local/seed/catalogue-demo.sql`, loaded with `./scripts/seed-demo-catalogue.ps1`. It is kept out of the migrations so demo data never becomes schema history, and it can be re-run safely. Catalogue has no domain project yet: this slice is read-only, so the invariants (unique slugs and SKUs, positive prices, ISO currency codes) are database constraints until product management or pricing changes need domain behaviour.
+The demo range is synthetic and lives in `infrastructure/local/seed/`: `catalogue-demo.sql` for products and prices and `inventory-demo.sql` for stock of every demo SKU, both loaded by `./scripts/seed-demo.ps1`. Seeds are kept out of the migrations so demo data never becomes schema history, and they can be re-run safely. The stock seed only inserts missing SKUs, so re-running it during a demo cannot reset stock underneath live reservations. `BIKE-001-58` is deliberately short (2 on hand) so the demo can show a stock rejection and its compensation. Catalogue has no domain project yet: this slice is read-only, so the invariants (unique slugs and SKUs, positive prices, ISO currency codes) are database constraints until product management or pricing changes need domain behaviour.
 
 ## Basket and checkout
 
