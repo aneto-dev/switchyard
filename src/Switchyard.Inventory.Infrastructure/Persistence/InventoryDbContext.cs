@@ -68,6 +68,11 @@ public sealed class InventoryDbContext : DbContext
                 table.HasCheckConstraint(
                     "ck_inventory_reservation_sku_not_blank",
                     "btrim(sku_code) <> ''");
+                // Only a live reservation can be committed; a committed one can still be released.
+                table.HasCheckConstraint(
+                    "ck_inventory_reservation_commit_shape",
+                    "committed_at_utc IS NULL OR " +
+                    "(outcome = 0 AND expired_at_utc IS NULL AND committed_at_utc >= requested_at_utc)");
             });
         request.HasKey(record => record.RequestId).HasName("pk_inventory_reservation_requests");
         request.Property(record => record.RequestId).HasColumnName("request_id");
@@ -81,6 +86,7 @@ public sealed class InventoryDbContext : DbContext
         request.Property(record => record.ReleasedAtUtc).HasColumnName("released_at_utc");
         request.Property(record => record.ReleaseReason).HasColumnName("release_reason").HasConversion<int?>();
         request.Property(record => record.ExpiredAtUtc).HasColumnName("expired_at_utc");
+        request.Property(record => record.CommittedAtUtc).HasColumnName("committed_at_utc");
         request.HasIndex(record => record.ReservationId).IsUnique().HasDatabaseName("ux_inventory_reservation_id");
         request.HasIndex(record => new
         {

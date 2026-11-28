@@ -178,6 +178,10 @@ namespace Switchyard.Inventory.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("request_id");
 
+                    b.Property<DateTimeOffset?>("CommittedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("committed_at_utc");
+
                     b.Property<DateTimeOffset?>("ExpiredAtUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("expired_at_utc");
@@ -231,6 +235,8 @@ namespace Switchyard.Inventory.Infrastructure.Migrations
 
                     b.ToTable("reservation_requests", "inventory", t =>
                         {
+                            t.HasCheckConstraint("ck_inventory_reservation_commit_shape", "committed_at_utc IS NULL OR (outcome = 0 AND expired_at_utc IS NULL AND committed_at_utc >= requested_at_utc)");
+
                             t.HasCheckConstraint("ck_inventory_reservation_expiry_time", "expired_at_utc IS NULL OR expired_at_utc >= requested_at_utc");
 
                             t.HasCheckConstraint("ck_inventory_reservation_outcome", "outcome IN (0, 1)");

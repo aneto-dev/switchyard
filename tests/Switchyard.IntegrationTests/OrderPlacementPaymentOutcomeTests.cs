@@ -111,6 +111,22 @@ public sealed class OrderPlacementPaymentOutcomeTests
                 setup.OrderId,
                 cancellationToken));
 
+        // Confirmation commits every reservation exactly once, even though the outcome was delivered twice.
+        var commits =
+            await ReadCommitCommandsAsync(
+                connectionString,
+                setup.OrderId,
+                cancellationToken);
+
+        Assert.Equal(
+            setup.Reservations
+                .Select(reservation => (reservation.Command.RequestId, reservation.ReservationId))
+                .OrderBy(identity => identity.RequestId),
+            commits
+                .Select(commit => (commit.RequestId, commit.ReservationId))
+                .OrderBy(identity => identity.RequestId));
+        Assert.All(commits, commit => Assert.Equal(setup.OrderId, commit.OrderId));
+
         var confirmedEvent =
             Assert.Single(
                 await ReadOrderConfirmedEventsAsync(
@@ -301,6 +317,12 @@ public sealed class OrderPlacementPaymentOutcomeTests
         Assert.Equal(setup.PaymentId, authorisation.PaymentId);
         Assert.Equal("sim-decline-001", authorisation.ProviderReference);
         Assert.Equal(PaymentAuthorisationFailedV1.DeclinedReason, authorisation.Reason);
+
+        Assert.Empty(
+            await ReadCommitCommandsAsync(
+                connectionString,
+                setup.OrderId,
+                cancellationToken));
     }
 
     [Fact]
@@ -656,6 +678,12 @@ public sealed class OrderPlacementPaymentOutcomeTests
         Assert.NotNull(authorisation);
         Assert.Equal(PaymentAuthorisationOutcome.Authorised, authorisation.Outcome);
         Assert.Equal(setup.PaymentId, authorisation.PaymentId);
+
+        Assert.Empty(
+            await ReadCommitCommandsAsync(
+                connectionString,
+                setup.OrderId,
+                cancellationToken));
     }
 
     [Fact]
@@ -1486,6 +1514,42 @@ public sealed class OrderPlacementPaymentOutcomeTests
         }
 
         return events;
+    }
+
+    private static async Task<IReadOnlyList<CommitInventoryReservationV1>> ReadCommitCommandsAsync(
+        string connectionString,
+        Guid orderId,
+        CancellationToken cancellationToken)
+    {
+        var commits = new List<CommitInventoryReservationV1>();
+
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT payload::text
+            FROM ordering.outbox_messages
+            WHERE message_type = 'inventory.command.commit.v1'
+              AND correlation_id = @order_id
+            ORDER BY occurred_at_utc, message_id;
+            """,
+            connection);
+
+        command.Parameters.AddWithValue("order_id", orderId);
+
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            var commit = JsonSerializer.Deserialize<CommitInventoryReservationV1>(
+                reader.GetString(0), JsonSerializerOptions.Web);
+
+            Assert.NotNull(commit);
+            commits.Add(commit);
+        }
+
+        return commits;
     }
 
     private static async Task<IReadOnlyList<ReleaseInventoryReservationV1>> ReadReleaseCommandsAsync(

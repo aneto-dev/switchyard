@@ -139,6 +139,12 @@ public sealed class OrderingPaymentOutcomeHandler
                 handledAtUtc,
                 cancellationToken);
 
+            await StageReservationCommitsAsync(
+                process,
+                causationId,
+                handledAtUtc,
+                cancellationToken);
+
             return;
         }
 
@@ -439,6 +445,40 @@ public sealed class OrderingPaymentOutcomeHandler
                 order.Id.Value,
                 causationId),
             cancellationToken);
+    }
+
+    // Confirmation turns every reservation into stock held for this order, so Inventory must stop
+    // treating it as a temporary hold. Written in the same transaction as the confirmation.
+    private async Task StageReservationCommitsAsync(
+        OrderPlacementProcess process,
+        Guid causationId,
+        DateTimeOffset occurredAtUtc,
+        CancellationToken cancellationToken)
+    {
+        foreach (var line in process.Lines)
+        {
+            if (line.State != OrderPlacementLineState.Reserved || line.ReservationId is not { } reservationId)
+            {
+                throw new OrderPlacementPaymentOutcomeException(
+                    $"Confirmed placement '{process.OrderId.Value}' has line '{line.OrderLineId.Value}' " +
+                    $"in state '{line.State}' instead of a live reservation.");
+            }
+
+            await _outboxWriter.AddAsync(
+                new IntegrationMessageEnvelope(
+                    Guid.NewGuid(),
+                    CommitInventoryReservationV1.MessageType,
+                    JsonSerializer.Serialize(
+                        new CommitInventoryReservationV1(
+                            line.ReservationRequestId,
+                            process.OrderId.Value,
+                            reservationId),
+                        JsonSerializerOptions.Web),
+                    occurredAtUtc,
+                    process.OrderId.Value,
+                    causationId),
+                cancellationToken);
+        }
     }
 
     private async Task StageReleasesAsync(
