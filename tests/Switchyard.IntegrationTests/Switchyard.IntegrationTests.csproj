@@ -14,6 +14,7 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Switchyard.Catalogue.Infrastructure\Switchyard.Catalogue.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\Switchyard.Fulfilment.Application\Switchyard.Fulfilment.Application.csproj" />
     <ProjectReference Include="..\..\src\Switchyard.Fulfilment.Domain\Switchyard.Fulfilment.Domain.csproj" />
     <ProjectReference Include="..\..\src\Switchyard.Fulfilment.Infrastructure\Switchyard.Fulfilment.Infrastructure.csproj" />
@@ -31,5 +32,8 @@
     <ProjectReference Include="..\..\src\Switchyard.Returns.Application\Switchyard.Returns.Application.csproj" />
     <ProjectReference Include="..\..\src\Switchyard.Returns.Infrastructure\Switchyard.Returns.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\Switchyard.Worker\Switchyard.Worker.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\..\infrastructure\local\seed\catalogue-demo.sql" Link="seed\catalogue-demo.sql" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

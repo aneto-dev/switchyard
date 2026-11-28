@@ -25,6 +25,8 @@ Implemented so far:
 - Ordering-side projection of payment authorisation outcomes for the Operations order detail
 - Fulfilment, capture, shipment and cancellation state on the Operations order detail
 - return requests, receipts and refund status on the Operations order detail
+- Catalogue context with a public product listing and a repeatable synthetic demo range
+- customer-web shop page listing products, options and prices
 - idempotent order acceptance backed by PostgreSQL
 - Inventory stock and reservation domain model
 - durable reservation request idempotency
@@ -163,6 +165,8 @@ From a clean clone at the repository root:
 Copy-Item .env.example .env
 npm ci
 docker compose -f infrastructure/local/compose.yml up -d postgres
+./scripts/apply-catalogue-migrations.ps1
+./scripts/seed-demo-catalogue.ps1
 ./scripts/apply-ordering-migrations.ps1
 ./scripts/apply-inventory-migrations.ps1
 ./scripts/apply-payments-migrations.ps1
@@ -218,6 +222,20 @@ Real broker integration verification is opt-in because starting the Microsoft Se
 ```
 
 The verifier uses disposable containers, keeps `.env.example` at `SWITCHYARD_SERVICEBUS_ACCEPT_EULA=N`, uses alternate host ports by default and removes the emulator environment after the run. It verifies real publish/receive/complete, abandon/redelivery, dead-letter settlement, reserve-command routing, release-command routing, Payments command routing and a real Payments command-to-outcome flow through the Azure Service Bus SDK.
+## Catalogue
+
+Catalogue owns product identity and the current sellable price for each variant. Variant SKUs are unique across the catalogue because Ordering and Inventory already use them as product identity.
+
+```text
+GET /api/catalogue/products
+```
+
+The endpoint is public in every environment, since browsing needs no identity. It returns published products that have at least one active variant, ordered by name, with their active variants in display order. `apps/customer-web` renders them on its home page using `SWITCHYARD_API_URL`.
+
+The demo range is synthetic and lives in `infrastructure/local/seed/catalogue-demo.sql`, loaded with `./scripts/seed-demo-catalogue.ps1`. It is kept out of the migrations so demo data never becomes schema history, and it can be re-run safely. Catalogue has no domain project yet: this slice is read-only, so the invariants (unique slugs and SKUs, positive prices, ISO currency codes) are database constraints until product management or pricing changes need domain behaviour.
+
+Orders are still priced from the request body. Pricing checkout from Catalogue comes with the basket and checkout slice.
+
 ## Ordering API
 
 Create an order:
@@ -244,7 +262,7 @@ The first successful request returns `201 Created` with a `Location` header for 
 
 Database migrations remain explicit deployment work. The API does not migrate the database on startup.
 
-`/health/live` stays process-only while `/health/ready` checks the Ordering PostgreSQL dependency.
+`/health/live` stays process-only while `/health/ready` checks the Ordering and Catalogue PostgreSQL dependencies.
 
 ## Operations order view
 
@@ -286,6 +304,8 @@ src/
   Switchyard.Messaging/
   Switchyard.Messaging.ServiceBus/
   Switchyard.Worker/
+  Switchyard.Catalogue.Application/
+  Switchyard.Catalogue.Infrastructure/
   Switchyard.Inventory.Domain/
   Switchyard.Inventory.Application/
   Switchyard.Inventory.Infrastructure/
@@ -313,6 +333,7 @@ tests/
   Switchyard.Architecture.Tests/
 infrastructure/
   local/
+    seed/
 docs/
   architecture/
   adr/
