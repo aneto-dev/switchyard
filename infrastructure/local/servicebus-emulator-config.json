@@ -76,7 +76,7 @@
                     "Properties": {
                       "FilterType": "Sql",
                       "SqlFilter": {
-                        "SqlExpression": "sys.label = 'inventory.command.release.v1'"
+                        "SqlExpression": "sys.label = 'inventory.command.release.v1' OR sys.label = 'inventory.command.commit.v1'"
                       }
                     }
                   }

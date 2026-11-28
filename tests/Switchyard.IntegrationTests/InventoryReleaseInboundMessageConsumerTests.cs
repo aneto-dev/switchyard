@@ -111,6 +111,69 @@ public sealed class InventoryReleaseInboundMessageConsumerTests
         Assert.Equal(0, await CountRowsAsync(connectionString, "inventory.outbox_messages", cancellationToken));
     }
 
+    [Fact]
+    public async Task CommitCommandCommitsOnceAndDeadLettersReservationsNoLongerHeld()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var postgres = await StartPostgresAsync(cancellationToken);
+        var connectionString = postgres.GetConnectionString();
+        await ApplyMigrationsAsync(connectionString, cancellationToken);
+        await SeedStockAsync(connectionString, "BIKE-COMMIT-MSG", 2, cancellationToken);
+
+        var now = new DateTimeOffset(2026, 11, 28, 10, 0, 0, TimeSpan.Zero);
+        var held = await ReserveDirectAsync(connectionString, "BIKE-COMMIT-MSG", now, cancellationToken);
+        var released = await ReserveDirectAsync(connectionString, "BIKE-COMMIT-MSG", now, cancellationToken);
+        var consumer = CreateConsumer(connectionString, now.AddMinutes(1));
+
+        // At-least-once delivery: the same message twice commits once and emits nothing.
+        var commit = CreateCommitEnvelope(held, now.AddMinutes(1));
+        await consumer.ConsumeAsync(commit, cancellationToken);
+        await consumer.ConsumeAsync(commit, cancellationToken);
+
+        Assert.Equal(
+            1,
+            await CountRowsAsync(
+                connectionString,
+                "inventory.reservation_requests WHERE committed_at_utc IS NOT NULL",
+                cancellationToken));
+        Assert.Equal(1, await CountRowsAsync(connectionString, "inventory.inbox_messages", cancellationToken));
+        Assert.Equal(0, await CountRowsAsync(connectionString, "inventory.outbox_messages", cancellationToken));
+
+        await consumer.ConsumeAsync(CreateReleaseEnvelope(released, now.AddMinutes(1)), cancellationToken);
+
+        await Assert.ThrowsAsync<NonRetryableIntegrationMessageException>(
+            () => consumer.ConsumeAsync(CreateCommitEnvelope(released, now.AddMinutes(2)), cancellationToken));
+
+        await Assert.ThrowsAsync<NonRetryableIntegrationMessageException>(
+            () => consumer.ConsumeAsync(
+                CreateCommitEnvelope(held with { OrderId = Guid.NewGuid() }, now.AddMinutes(2)),
+                cancellationToken));
+
+        // Only the held reservation is committed; the dead-lettered attempts changed nothing.
+        Assert.Equal(1, await ReadReservedQuantityAsync(connectionString, "BIKE-COMMIT-MSG", cancellationToken));
+        Assert.Equal(
+            1,
+            await CountRowsAsync(
+                connectionString,
+                "inventory.reservation_requests WHERE committed_at_utc IS NOT NULL",
+                cancellationToken));
+    }
+
+    private static IntegrationMessageEnvelope CreateCommitEnvelope(
+        ReservationIdentity reservation,
+        DateTimeOffset occurredAtUtc)
+    {
+        return new IntegrationMessageEnvelope(
+            Guid.NewGuid(),
+            CommitInventoryReservationV1.MessageType,
+            JsonSerializer.Serialize(
+                new CommitInventoryReservationV1(reservation.RequestId, reservation.OrderId, reservation.ReservationId),
+                JsonSerializerOptions.Web),
+            occurredAtUtc,
+            reservation.OrderId,
+            Guid.NewGuid());
+    }
+
     private static InventoryInboundMessageConsumer CreateConsumer(
         string connectionString,
         DateTimeOffset now)
@@ -121,7 +184,8 @@ public sealed class InventoryReleaseInboundMessageConsumerTests
             timeProvider,
             new IInventoryInboundMessageRoute[]
             {
-                new ReleaseInventoryInboundMessageRoute(timeProvider)
+                new ReleaseInventoryInboundMessageRoute(timeProvider),
+                new CommitInventoryInboundMessageRoute(timeProvider)
             });
     }
 

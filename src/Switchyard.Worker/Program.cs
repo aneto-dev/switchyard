@@ -414,6 +414,9 @@ builder.Services.AddSingleton<
     IInventoryInboundMessageRoute,
     ReleaseInventoryInboundMessageRoute>();
 builder.Services.AddSingleton<
+    IInventoryInboundMessageRoute,
+    CommitInventoryInboundMessageRoute>();
+builder.Services.AddSingleton<
     IFulfilmentInboundMessageRoute,
     OrderConfirmedFulfilmentInboundMessageRoute>();
 builder.Services.AddSingleton<

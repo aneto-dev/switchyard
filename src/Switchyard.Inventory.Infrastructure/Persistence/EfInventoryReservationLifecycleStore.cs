@@ -142,6 +142,64 @@ public sealed class EfInventoryReservationLifecycleStore :
             ExpiredAtUtc: null);
     }
 
+    public async Task<CommitInventoryReservationResult> CommitAsync(
+        Guid requestId,
+        Guid orderId,
+        Guid reservationId,
+        DateTimeOffset committedAtUtc,
+        CancellationToken cancellationToken)
+    {
+        var ownsTransaction = _dbContext.Database.CurrentTransaction is null;
+
+        await using var transaction =
+            ownsTransaction
+                ? await _dbContext.Database.BeginTransactionAsync(cancellationToken)
+                : null;
+
+        // Locks the row so a concurrent release or expiry cannot interleave with the commit.
+        var reservation = await _dbContext.ReservationRequests
+            .FromSqlInterpolated(
+                $"""
+                SELECT *
+                FROM inventory.reservation_requests
+                WHERE reservation_id = {reservationId}
+                FOR UPDATE
+                """)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (reservation is not null &&
+            (reservation.RequestId != requestId || reservation.OrderId != orderId))
+        {
+            throw new InventoryReservationCommitConflictException(reservationId);
+        }
+
+        var result = reservation switch
+        {
+            null => new CommitInventoryReservationResult(CommitInventoryOutcome.NotFound, null),
+            { CommittedAtUtc: not null } =>
+                new CommitInventoryReservationResult(CommitInventoryOutcome.AlreadyCommitted, reservation.CommittedAtUtc),
+            { ReleasedAtUtc: not null } =>
+                new CommitInventoryReservationResult(CommitInventoryOutcome.AlreadyReleased, null),
+            { ExpiredAtUtc: not null } =>
+                new CommitInventoryReservationResult(CommitInventoryOutcome.AlreadyExpired, null),
+            _ => null
+        };
+
+        if (result is null)
+        {
+            reservation!.CommittedAtUtc = committedAtUtc;
+            await _dbContext.SaveChangesAsync(cancellationToken);
+            result = new CommitInventoryReservationResult(CommitInventoryOutcome.Committed, committedAtUtc);
+        }
+
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
+
+        return result;
+    }
+
     public async Task<int> ExpireAsync(
         DateTimeOffset expiredAtUtc,
         int batchSize,
@@ -160,6 +218,7 @@ public sealed class EfInventoryReservationLifecycleStore :
                     WHERE outcome = 0
                       AND released_at_utc IS NULL
                       AND expired_at_utc IS NULL
+                      AND committed_at_utc IS NULL
                       AND expires_at_utc <= {expiredAtUtc}
                     ORDER BY expires_at_utc, request_id
                     FOR UPDATE SKIP LOCKED

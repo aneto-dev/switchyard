@@ -84,6 +84,87 @@ public sealed class InventoryReservationLifecycleTests
     }
 
     [Fact]
+    public async Task CommittedReservationsSurviveExpiryAndStayReleasable()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var postgres = await StartPostgresAsync(cancellationToken);
+        var connectionString = postgres.GetConnectionString();
+        await ApplyMigrationsAsync(connectionString, cancellationToken);
+        await SeedStockAsync(connectionString, "BIKE-CONFIRMED", 1, cancellationToken);
+        await SeedStockAsync(connectionString, "BIKE-ABANDONED", 1, cancellationToken);
+        await SeedStockAsync(connectionString, "BIKE-LATE", 1, cancellationToken);
+
+        var start = new DateTimeOffset(2026, 11, 28, 9, 0, 0, TimeSpan.Zero);
+        var confirmed = await ReserveAsync(connectionString, "BIKE-CONFIRMED", start, cancellationToken);
+        var abandoned = await ReserveAsync(connectionString, "BIKE-ABANDONED", start, cancellationToken);
+        var late = await ReserveAsync(connectionString, "BIKE-LATE", start, cancellationToken);
+
+        await using (var dbContext = CreateDbContext(connectionString))
+        {
+            var commit = new CommitInventoryReservationHandler(
+                new EfInventoryReservationLifecycleStore(dbContext), new FixedTimeProvider(start.AddMinutes(5)));
+            var command = new CommitInventoryReservationCommand(
+                confirmed.RequestId, confirmed.OrderId, confirmed.ReservationId);
+
+            var first = await commit.HandleAsync(command, cancellationToken);
+            var replay = await commit.HandleAsync(command, cancellationToken);
+
+            Assert.Equal(CommitInventoryOutcome.Committed, first.Outcome);
+            Assert.Equal(CommitInventoryOutcome.AlreadyCommitted, replay.Outcome);
+            Assert.Equal(start.AddMinutes(5), replay.CommittedAtUtc);
+
+            // The request and order must match the stored reservation.
+            await Assert.ThrowsAsync<InventoryReservationCommitConflictException>(() => commit.HandleAsync(
+                new CommitInventoryReservationCommand(abandoned.RequestId, Guid.NewGuid(), abandoned.ReservationId),
+                cancellationToken));
+        }
+
+        // Well past the 15-minute hold: only the uncommitted reservations go back to stock.
+        await using (var dbContext = CreateDbContext(connectionString))
+        {
+            var expiredCount = await new EfInventoryReservationLifecycleStore(dbContext)
+                .ExpireAsync(start.AddMinutes(30), 10, cancellationToken);
+
+            Assert.Equal(2, expiredCount);
+        }
+
+        Assert.Equal(1, await ReadReservedQuantityAsync(connectionString, "BIKE-CONFIRMED", cancellationToken));
+        Assert.Equal(0, await ReadReservedQuantityAsync(connectionString, "BIKE-ABANDONED", cancellationToken));
+        Assert.Null((await ReadLifecycleAsync(connectionString, confirmed.ReservationId, cancellationToken)).ExpiredAtUtc);
+
+        // A commit that arrives after the hold already expired is reported, not silently re-reserved.
+        await using (var dbContext = CreateDbContext(connectionString))
+        {
+            var lateCommit = await new CommitInventoryReservationHandler(
+                    new EfInventoryReservationLifecycleStore(dbContext), new FixedTimeProvider(start.AddMinutes(31)))
+                .HandleAsync(
+                    new CommitInventoryReservationCommand(late.RequestId, late.OrderId, late.ReservationId),
+                    cancellationToken);
+
+            Assert.Equal(CommitInventoryOutcome.AlreadyExpired, lateCommit.Outcome);
+            Assert.Null(lateCommit.CommittedAtUtc);
+        }
+
+        // Cancelling after confirmation still needs to return committed stock.
+        await using (var dbContext = CreateDbContext(connectionString))
+        {
+            var released = await new EfInventoryReservationLifecycleStore(dbContext).ReleaseAsync(
+                confirmed.RequestId, confirmed.OrderId, confirmed.ReservationId,
+                StockReservationReleaseReason.Cancellation, start.AddMinutes(40), cancellationToken);
+
+            Assert.Equal(ReleaseInventoryOutcome.Released, released.Outcome);
+        }
+
+        Assert.Equal(0, await ReadReservedQuantityAsync(connectionString, "BIKE-CONFIRMED", cancellationToken));
+        Assert.Equal(
+            1,
+            await CountRowsAsync(
+                connectionString,
+                "inventory.reservation_requests WHERE committed_at_utc IS NOT NULL",
+                cancellationToken));
+    }
+
+    [Fact]
     public async Task ConcurrentReleaseAndExpiryReturnStockOnce()
     {
         var cancellationToken = TestContext.Current.CancellationToken;

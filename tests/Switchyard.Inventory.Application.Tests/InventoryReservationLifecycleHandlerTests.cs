@@ -242,6 +242,24 @@ public sealed class InventoryReservationLifecycleHandlerTests
                             : null));
         }
 
+        public Task<CommitInventoryReservationResult> CommitAsync(
+            Guid requestId,
+            Guid orderId,
+            Guid reservationId,
+            DateTimeOffset committedAtUtc,
+            CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            RequestId = requestId;
+            OrderId = orderId;
+            ReservationId = reservationId;
+            TransitionedAtUtc = committedAtUtc;
+
+            return Task.FromResult(
+                new CommitInventoryReservationResult(CommitInventoryOutcome.Committed, committedAtUtc));
+        }
+
         public Task<int> ExpireAsync(
             DateTimeOffset expiredAtUtc,
             int batchSize,
