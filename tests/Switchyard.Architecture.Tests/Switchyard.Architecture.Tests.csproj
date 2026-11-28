@@ -9,6 +9,8 @@
     <PackageReference Include="xunit.v3.mtp-v2" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Switchyard.Catalogue.Application\Switchyard.Catalogue.Application.csproj" />
+    <ProjectReference Include="..\..\src\Switchyard.Catalogue.Infrastructure\Switchyard.Catalogue.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\Switchyard.Fulfilment.Application\Switchyard.Fulfilment.Application.csproj" />
     <ProjectReference Include="..\..\src\Switchyard.Fulfilment.Domain\Switchyard.Fulfilment.Domain.csproj" />
     <ProjectReference Include="..\..\src\Switchyard.Fulfilment.Infrastructure\Switchyard.Fulfilment.Infrastructure.csproj" />

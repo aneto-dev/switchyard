@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Npgsql;
+using Switchyard.Api.Catalogue;
 using Switchyard.Api.Ordering;
 using Switchyard.Ordering.Infrastructure.Persistence;
 using Testcontainers.PostgreSql;
@@ -266,6 +267,8 @@ public sealed class OrderingEndpointTests
                 builder.ConfigureServices(services =>
                 {
                     services.PostConfigure<OrderingDatabaseOptions>(
+                        options => options.ConnectionString = connectionString);
+                    services.PostConfigure<CatalogueDatabaseOptions>(
                         options => options.ConnectionString = connectionString);
                 });
             });

@@ -3,8 +3,11 @@ using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
+using Switchyard.Api.Catalogue;
 using Switchyard.Api.Health;
 using Switchyard.Api.Operations;
+using Switchyard.Catalogue.Application.Products;
+using Switchyard.Catalogue.Infrastructure.Persistence;
 using Switchyard.Fulfilment.Application.Operations;
 using Switchyard.Fulfilment.Infrastructure.Persistence;
 using Switchyard.Api.Ordering;
@@ -20,7 +23,8 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddOpenApi();
 builder.Services.AddHealthChecks()
-                .AddCheck<OrderingDatabaseHealthCheck>("ordering-database", tags: HealthCheckTags.Ready);
+                .AddCheck<OrderingDatabaseHealthCheck>("ordering-database", tags: HealthCheckTags.Ready)
+                .AddCheck<CatalogueDatabaseHealthCheck>("catalogue-database", tags: HealthCheckTags.Ready);
 
 builder.Services.AddOptions<OrderingDatabaseOptions>()
                 .Configure<IConfiguration>((options, configuration) =>
@@ -35,6 +39,23 @@ builder.Services.AddOptions<OrderingDatabaseOptions>()
 builder.Services.AddDbContext<OrderingDbContext>((serviceProvider, options) =>
 {
     var databaseOptions = serviceProvider.GetRequiredService<IOptions<OrderingDatabaseOptions>>().Value;
+
+    options.UseNpgsql(databaseOptions.ConnectionString);
+});
+
+builder.Services.AddOptions<CatalogueDatabaseOptions>()
+                .Configure<IConfiguration>((options, configuration) =>
+                {
+                    options.ConnectionString = configuration.GetConnectionString(CatalogueDatabaseOptions.ConnectionStringName)
+                                               ?? string.Empty;
+                })
+                .Validate(options => !string.IsNullOrWhiteSpace(options.ConnectionString),
+                          "Connection string 'Catalogue' is required.")
+                .ValidateOnStart();
+
+builder.Services.AddDbContext<CatalogueDbContext>((serviceProvider, options) =>
+{
+    var databaseOptions = serviceProvider.GetRequiredService<IOptions<CatalogueDatabaseOptions>>().Value;
 
     options.UseNpgsql(databaseOptions.ConnectionString);
 });
@@ -87,6 +108,7 @@ builder.Services.AddScoped<IOutboxWriter, EfOrderingOutboxStore>();
 builder.Services.AddScoped<IOrderNumberGenerator, PostgresOrderNumberGenerator>();
 builder.Services.AddScoped<CreatePendingOrderHandler>();
 builder.Services.AddScoped<GetOrderHandler>();
+builder.Services.AddScoped<ICatalogueProductQueries, EfCatalogueProductQueries>();
 builder.Services.AddScoped<IOperationsOrderQueries, EfOperationsOrderQueries>();
 builder.Services.AddScoped<IOperationsFulfilmentQueries, EfOperationsFulfilmentQueries>();
 builder.Services.AddScoped<IOperationsReturnsQueries, EfOperationsReturnsQueries>();
@@ -106,6 +128,7 @@ app.MapGet("/", () => Results.Ok(new
     version = "0.5.0-dev"
 }));
 
+app.MapCatalogueEndpoints();
 app.MapOrderingEndpoints();
 
 // Operations endpoints have no authentication or role checks yet (ADR-0004 operations roles
