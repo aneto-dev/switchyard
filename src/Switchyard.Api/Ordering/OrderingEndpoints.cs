@@ -11,14 +11,23 @@ public static class OrderingEndpoints
     {
         ArgumentNullException.ThrowIfNull(endpoints);
 
-        var group = endpoints.MapGroup("/api/orders")
-                             .WithTags("Ordering");
+        endpoints.MapGroup("/api/orders")
+                 .WithTags("Ordering")
+                 .MapGet("/{orderId:guid}", GetOrderAsync)
+                 .WithName("GetOrder");
 
-        group.MapPost(string.Empty, CreateOrderAsync)
-             .WithName("CreateOrder");
+        return endpoints;
+    }
 
-        group.MapGet("/{orderId:guid}", GetOrderAsync)
-             .WithName("GetOrder");
+    // Accepts client-supplied names and prices, so it is only mapped for local development and
+    // tests. Customers place orders through /api/checkout, which prices from the catalogue.
+    public static IEndpointRouteBuilder MapClientPricedOrderCreation(this IEndpointRouteBuilder endpoints)
+    {
+        ArgumentNullException.ThrowIfNull(endpoints);
+
+        endpoints.MapPost("/api/orders", CreateOrderAsync)
+                 .WithTags("Ordering")
+                 .WithName("CreateOrder");
 
         return endpoints;
     }

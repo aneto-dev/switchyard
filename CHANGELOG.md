@@ -49,6 +49,7 @@ All notable Switchyard changes will be recorded here.
 
 ### Fixed
 
+- Client-priced order creation (`POST /api/orders`) is now only mapped in Development; customers order through the catalogue-priced checkout.
 - A duplicate payment authorisation request that committed between the store's decision and order checks was rejected as a conflict instead of being replayed.
 
 ## [0.7.0] - 2026-11-19

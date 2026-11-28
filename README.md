@@ -248,11 +248,11 @@ Customers send only SKUs and quantities. The API reads each SKU's current name a
 
 `apps/customer-web` keeps the basket in an httpOnly cookie holding only SKUs, quantities and a checkout key. The key changes whenever the basket changes, so a repeated "Place order" replays the same order while a changed basket is a new checkout. Prices on the basket page are read fresh from the catalogue for review; the order total always comes from the API. The confirmation page shows the order number and total from the checkout response rather than reading the order back, because customer order pages wait for customer identity (ADR-0004).
 
-`POST /api/orders` still accepts client-supplied names and prices. It predates Catalogue and is used by the ordering tests; it should be restricted before a public deployment.
+`POST /api/orders` accepts client-supplied names and prices, so the API only maps it in the `Development` environment, for local work and the ordering tests. Everywhere else, orders are created through `/api/checkout`. `GET /api/orders/{orderId}` stays available because checkout's `Location` header points to it.
 
 ## Ordering API
 
-Create an order:
+Create an order (Development only; customers use `/api/checkout`):
 
 ```http
 POST /api/orders
