@@ -74,6 +74,7 @@ export async function placeOrder(): Promise<void> {
 
   await writeBasket([]);
   await writeLastOrder({
+    orderId: result.order.orderId,
     orderNumber: result.order.orderNumber,
     totalAmount: result.order.totalAmount,
     currency: result.order.currency,

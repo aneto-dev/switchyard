@@ -29,6 +29,9 @@ export default async function RootLayout({
             </Link>
             <div className="flex items-center gap-4">
               <p className="hidden text-xs text-[var(--muted)] sm:block">Demo shop. Products and prices are synthetic.</p>
+              <Link href="/orders" className="text-sm underline-offset-4 hover:underline">
+                My orders
+              </Link>
               <Link href="/basket" className="text-sm underline-offset-4 hover:underline">
                 Basket{itemCount > 0 ? ` (${itemCount})` : ""}
               </Link>

@@ -29,6 +29,7 @@ Implemented so far:
 - customer-web shop page listing products, options and prices
 - catalogue-priced checkout endpoint and a cookie-held basket in customer-web
 - anonymous demo sessions with hashed tokens, owned orders and rate-limited session creation and checkout
+- owner-only customer order list and detail with plain-language status, and My orders pages in customer-web
 - idempotent order acceptance backed by PostgreSQL
 - Inventory stock and reservation domain model
 - durable reservation request idempotency
@@ -250,6 +251,16 @@ Authorization: DemoSession <token>
 
 The token is random, valid for 24 hours and stored only as a SHA-256 hash in the Access context's `access.demo_sessions` table. Orders placed with a session record `demo:<session id>` as their owner, and idempotency keys are scoped to that owner. Session creation is rate limited per client address and checkout per session; both limits are configurable under `RateLimits`. `apps/customer-web` starts a session at first checkout and keeps the token in an httpOnly cookie, so browser JavaScript never sees it. See the implementation notes in ADR-0005.
 
+## Customer orders
+
+```text
+GET /api/customer/orders
+GET /api/customer/orders/{orderId}
+Authorization: DemoSession <token>
+```
+
+Customers see only orders their session owns. Ownership is part of the Ordering query itself, so another session's order is indistinguishable from one that does not exist and returns `404` (ADR-0004). The status is deliberately coarse: Processing, Taking a little longer (payment still being confirmed or an operator involved), Confirmed, Shipped, Delivered, or Not completed with a reason (out of stock, payment declined, or payment taking too long). Shipment progress comes from Fulfilment, read only after Ordering has confirmed ownership, so `ConnectionStrings:Fulfilment` is now required. Internal identifiers, provider references and workflow states stay in the Operations view. `apps/customer-web` shows these as **My orders** and an order page, linked from the checkout confirmation, and never starts a session just to show the list.
+
 ## Basket and checkout
 
 ```text
@@ -263,11 +274,11 @@ Checkout requires a demo session, and the order records the session as its owner
 
 `apps/customer-web` keeps the basket in an httpOnly cookie holding only SKUs, quantities and a checkout key. The key changes whenever the basket changes, so a repeated "Place order" replays the same order while a changed basket is a new checkout. Prices on the basket page are read fresh from the catalogue for review; the order total always comes from the API. The confirmation page shows the order number and total from the checkout response rather than reading the order back, because customer order pages wait for customer identity (ADR-0004).
 
-`POST /api/orders` accepts client-supplied names and prices, so the API only maps it in the `Development` environment, for local work and the ordering tests. Everywhere else, orders are created through `/api/checkout`. `GET /api/orders/{orderId}` stays available because checkout's `Location` header points to it.
+`POST /api/orders` accepts client-supplied names and prices, so the API only maps it in the `Development` environment, for local work and the ordering tests. Everywhere else, orders are created through `/api/checkout`. `GET /api/orders/{orderId}` reads any order without an ownership check, so it is Development-only as well; checkout's `Location` header points to the customer order instead.
 
 ## Ordering API
 
-Create an order (Development only; customers use `/api/checkout`):
+Create an order (Development only, like reading one by ID; customers use `/api/checkout` and `/api/customer/orders`):
 
 ```http
 POST /api/orders
@@ -312,7 +323,7 @@ The returns endpoint follows the same pattern over Returns' own tables: delivere
 
 These endpoints have no authentication yet, so the API only maps them in the `Development` environment. Operations roles from ADR-0004 arrive with the v0.9 security milestone.
 
-`apps/operations-web` renders the list at `/orders` and the detail at `/orders/{orderId}`. It calls the API server-side using `SWITCHYARD_API_URL` (default `http://localhost:5000`). The API needs `ConnectionStrings:Ordering` plus `ConnectionStrings:Fulfilment` and `ConnectionStrings:Returns` for the fulfilment and returns endpoints. `ConnectionStrings:Access` is required for demo sessions.
+`apps/operations-web` renders the list at `/orders` and the detail at `/orders/{orderId}`. It calls the API server-side using `SWITCHYARD_API_URL` (default `http://localhost:5000`). The API needs `ConnectionStrings:Ordering` plus `ConnectionStrings:Access`, `ConnectionStrings:Fulfilment` (both required) and `ConnectionStrings:Returns` for the returns endpoint.
 ## Verification
 
 Run the repository check with an ephemeral local PostgreSQL dependency:

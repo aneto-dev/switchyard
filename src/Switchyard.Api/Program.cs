@@ -9,6 +9,7 @@ using Switchyard.Access.Infrastructure.Persistence;
 using Switchyard.Api.Access;
 using Switchyard.Api.Catalogue;
 using Switchyard.Api.Checkout;
+using Switchyard.Api.Customer;
 using Switchyard.Api.Health;
 using Switchyard.Api.Operations;
 using Switchyard.Catalogue.Application.Products;
@@ -17,6 +18,7 @@ using Switchyard.Fulfilment.Application.Operations;
 using Switchyard.Fulfilment.Infrastructure.Persistence;
 using Switchyard.Api.Ordering;
 using Switchyard.Messaging;
+using Switchyard.Ordering.Application.Customers;
 using Switchyard.Ordering.Application.Operations;
 using Switchyard.Ordering.Application.Orders;
 using Switchyard.Ordering.Application.Ports;
@@ -91,14 +93,27 @@ builder.Services.AddDbContext<CatalogueDbContext>((serviceProvider, options) =>
     options.UseNpgsql(databaseOptions.ConnectionString);
 });
 
-// Fulfilment and Returns are only read by the development-only operations endpoints, so their
-// connection strings are resolved on first use rather than validated at start-up.
+// Customer order pages read Fulfilment for shipment progress, so its connection string is
+// required everywhere.
 builder.Services.AddOptions<FulfilmentDatabaseOptions>()
                 .Configure<IConfiguration>((options, configuration) =>
                 {
                     options.ConnectionString = configuration.GetConnectionString(FulfilmentDatabaseOptions.ConnectionStringName)
                                                ?? string.Empty;
-                });
+                })
+                .Validate(options => !string.IsNullOrWhiteSpace(options.ConnectionString),
+                          "Connection string 'Fulfilment' is required.")
+                .ValidateOnStart();
+
+builder.Services.AddDbContext<FulfilmentDbContext>((serviceProvider, options) =>
+{
+    var databaseOptions = serviceProvider.GetRequiredService<IOptions<FulfilmentDatabaseOptions>>().Value;
+
+    options.UseNpgsql(databaseOptions.ConnectionString);
+});
+
+// Returns is only read by the development-only operations endpoints, so its connection string
+// is resolved on first use rather than validated at start-up.
 
 builder.Services.AddDbContext<FulfilmentDbContext>((serviceProvider, options) =>
 {
@@ -140,6 +155,7 @@ builder.Services.AddScoped<IOrderNumberGenerator, PostgresOrderNumberGenerator>(
 builder.Services.AddScoped<CreatePendingOrderHandler>();
 builder.Services.AddScoped<GetOrderHandler>();
 builder.Services.AddScoped<ICatalogueProductQueries, EfCatalogueProductQueries>();
+builder.Services.AddScoped<ICustomerOrderQueries, EfCustomerOrderQueries>();
 builder.Services.AddScoped<IOperationsOrderQueries, EfOperationsOrderQueries>();
 builder.Services.AddScoped<IOperationsFulfilmentQueries, EfOperationsFulfilmentQueries>();
 builder.Services.AddScoped<IOperationsReturnsQueries, EfOperationsReturnsQueries>();
@@ -166,14 +182,15 @@ app.UseRateLimiter();
 app.MapDemoSessionEndpoints();
 app.MapCatalogueEndpoints();
 app.MapCheckoutEndpoints();
-app.MapOrderingEndpoints();
+app.MapCustomerOrderEndpoints();
 
 // Only mapped for local development: client-priced order creation trusts the caller's prices,
-// and the operations endpoints have no authentication or role checks yet (ADR-0004 operations
+// the unscoped order read has no ownership check, and the operations endpoints have no authentication or role checks yet (ADR-0004 operations
 // roles arrive with the security milestone).
 if (app.Environment.IsDevelopment())
 {
     app.MapClientPricedOrderCreation();
+    app.MapOrderingEndpoints();
     app.MapOperationsOrderEndpoints();
 }
 

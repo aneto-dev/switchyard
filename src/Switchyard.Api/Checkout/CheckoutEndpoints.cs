@@ -108,7 +108,7 @@ public static class CheckoutEndpoints
             return TypedResults.Conflict(new CreateOrderConflictResponse(exception.Message));
         }
 
-        var location = linkGenerator.GetPathByName("GetOrder", new { orderId = result.OrderId })
+        var location = linkGenerator.GetPathByName("GetCustomerOrder", new { orderId = result.OrderId })
                        ?? throw new InvalidOperationException("Could not generate the created order location.");
 
         var response = new CreateOrderResponse(

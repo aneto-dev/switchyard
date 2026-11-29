@@ -13,7 +13,7 @@ export const maxQuantityPerSku = 10;
 const basketCookie = "switchyard_basket";
 const lastOrderCookie = "switchyard_last_order";
 
-export type LastOrder = { orderNumber: string; totalAmount: number; currency: string };
+export type LastOrder = { orderId: string; orderNumber: string; totalAmount: number; currency: string };
 
 function emptyBasket(): Basket {
   return { lines: [], checkoutKey: crypto.randomUUID() };
@@ -94,7 +94,8 @@ export async function readLastOrder(): Promise<LastOrder | null> {
   try {
     const parsed = JSON.parse(raw) as Partial<LastOrder>;
 
-    return typeof parsed.orderNumber === "string" &&
+    return typeof parsed.orderId === "string" &&
+      typeof parsed.orderNumber === "string" &&
       typeof parsed.totalAmount === "number" &&
       typeof parsed.currency === "string"
       ? (parsed as LastOrder)

@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Switchyard.Api.Access;
 using Switchyard.Api.Catalogue;
+using Switchyard.Api.Operations;
 using Switchyard.Api.Ordering;
 using Switchyard.Catalogue.Infrastructure.Persistence;
 using Testcontainers.PostgreSql;
@@ -60,6 +61,8 @@ public sealed class CatalogueEndpointTests
                     services.PostConfigure<CatalogueDatabaseOptions>(
                         databaseOptions => databaseOptions.ConnectionString = connectionString);
                     services.PostConfigure<AccessDatabaseOptions>(
+                        databaseOptions => databaseOptions.ConnectionString = connectionString);
+                    services.PostConfigure<FulfilmentDatabaseOptions>(
                         databaseOptions => databaseOptions.ConnectionString = connectionString);
                 });
             });

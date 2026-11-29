@@ -11,6 +11,8 @@ public static class OrderingEndpoints
     {
         ArgumentNullException.ThrowIfNull(endpoints);
 
+        // Reads any order by ID with no ownership check, so Program maps it in Development only;
+        // customers read their own orders through /api/customer/orders.
         endpoints.MapGroup("/api/orders")
                  .WithTags("Ordering")
                  .MapGet("/{orderId:guid}", GetOrderAsync)

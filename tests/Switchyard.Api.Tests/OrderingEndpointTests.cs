@@ -9,6 +9,7 @@ using Microsoft.Extensions.Options;
 using Npgsql;
 using Switchyard.Api.Access;
 using Switchyard.Api.Catalogue;
+using Switchyard.Api.Operations;
 using Switchyard.Api.Ordering;
 using Switchyard.Ordering.Infrastructure.Persistence;
 using Testcontainers.PostgreSql;
@@ -167,7 +168,7 @@ public sealed class OrderingEndpointTests
     [Theory]
     [InlineData("Production")]
     [InlineData("Staging")]
-    public async Task ClientPricedOrderCreationIsNotExposedOutsideDevelopment(string environment)
+    public async Task ClientPricedOrderEndpointsAreNotExposedOutsideDevelopment(string environment)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
 
@@ -182,6 +183,7 @@ public sealed class OrderingEndpointTests
                     services.PostConfigure<OrderingDatabaseOptions>(options => options.ConnectionString = unused);
                     services.PostConfigure<CatalogueDatabaseOptions>(options => options.ConnectionString = unused);
                     services.PostConfigure<AccessDatabaseOptions>(options => options.ConnectionString = unused);
+                    services.PostConfigure<FulfilmentDatabaseOptions>(options => options.ConnectionString = unused);
                 });
             });
         using var client = application.CreateClient();
@@ -191,6 +193,11 @@ public sealed class OrderingEndpointTests
         using var response = await client.SendAsync(request, cancellationToken);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+
+        // The unscoped order read has no ownership check, so it is absent too.
+        using var read = await client.GetAsync($"/api/orders/{Guid.NewGuid():D}", cancellationToken);
+
+        Assert.Equal(HttpStatusCode.NotFound, read.StatusCode);
     }
 
     [Fact]
@@ -301,6 +308,8 @@ public sealed class OrderingEndpointTests
                     services.PostConfigure<CatalogueDatabaseOptions>(
                         options => options.ConnectionString = connectionString);
                     services.PostConfigure<AccessDatabaseOptions>(
+                        options => options.ConnectionString = connectionString);
+                    services.PostConfigure<FulfilmentDatabaseOptions>(
                         options => options.ConnectionString = connectionString);
                 });
             });

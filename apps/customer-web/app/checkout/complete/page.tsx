@@ -29,9 +29,17 @@ export default async function CheckoutCompletePage() {
       <p className="text-sm leading-6 text-[var(--muted)]">
         We&apos;re now reserving stock and authorising payment. Your order is confirmed once both succeed.
       </p>
-      <Link href="/" className="text-sm text-[var(--accent)] underline-offset-4 hover:underline">
-        Continue shopping
-      </Link>
+      <div className="flex gap-6">
+        <Link
+          href={`/orders/${order.orderId}`}
+          className="text-sm text-[var(--accent)] underline-offset-4 hover:underline"
+        >
+          Track this order
+        </Link>
+        <Link href="/" className="text-sm text-[var(--accent)] underline-offset-4 hover:underline">
+          Continue shopping
+        </Link>
+      </div>
     </div>
   );
 }
