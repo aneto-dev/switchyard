@@ -50,6 +50,14 @@ async function startSession(): Promise<DemoSession> {
   return session;
 }
 
+// Read-only access for server components such as the order pages, which must never start a
+// session just because someone looked.
+export async function currentDemoSessionToken(): Promise<string | null> {
+  const session = await readSession();
+
+  return session && Date.parse(session.expiresAtUtc) > Date.now() ? session.token : null;
+}
+
 // Only callable from server actions, where Next.js allows cookies to be written.
 export async function ensureDemoSession(options: { forceNew?: boolean } = {}): Promise<string> {
   const current = options.forceNew ? null : await readSession();

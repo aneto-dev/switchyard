@@ -8,8 +8,10 @@ using Npgsql;
 using Switchyard.Access.Infrastructure.Persistence;
 using Switchyard.Api.Access;
 using Switchyard.Api.Catalogue;
+using Switchyard.Api.Operations;
 using Switchyard.Api.Ordering;
 using Switchyard.Catalogue.Infrastructure.Persistence;
+using Switchyard.Fulfilment.Infrastructure.Persistence;
 using Switchyard.Ordering.Infrastructure.Persistence;
 using Testcontainers.PostgreSql;
 
@@ -46,7 +48,13 @@ public sealed class CheckoutEndpointTests
         Assert.Equal(1299.99m + 3 * 39.00m, order.TotalAmount);
         Assert.Equal("GBP", order.Currency);
 
-        var detail = await client.GetFromJsonAsync<OrderDetail>(created.Headers.Location, cancellationToken);
+        // Location points at the owner's own order view, readable only with the same session.
+        Assert.Equal($"/api/customer/orders/{order.OrderId:D}", created.Headers.Location?.OriginalString);
+
+        using var detailRequest = new HttpRequestMessage(HttpMethod.Get, created.Headers.Location);
+        detailRequest.Headers.TryAddWithoutValidation("Authorization", $"DemoSession {session}");
+        using var detailResponse = await client.SendAsync(detailRequest, cancellationToken);
+        var detail = await detailResponse.Content.ReadFromJsonAsync<OrderDetail>(cancellationToken);
 
         Assert.NotNull(detail);
         Assert.Collection(
@@ -243,7 +251,7 @@ public sealed class CheckoutEndpointTests
         return session.Token;
     }
 
-    private static async Task<HttpResponseMessage> PostCheckoutAsync(
+    internal static async Task<HttpResponseMessage> PostCheckoutAsync(
         HttpClient client, string? token, string key, object[] lines, CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/checkout")
@@ -283,6 +291,12 @@ public sealed class CheckoutEndpointTests
             await catalogue.Database.MigrateAsync(cancellationToken);
         }
 
+        await using (var fulfilment = new FulfilmentDbContext(
+                         new DbContextOptionsBuilder<FulfilmentDbContext>().UseNpgsql(connectionString).Options))
+        {
+            await fulfilment.Database.MigrateAsync(cancellationToken);
+        }
+
         await using (var access = new AccessDbContext(
                          new DbContextOptionsBuilder<AccessDbContext>().UseNpgsql(connectionString).Options))
         {
@@ -309,6 +323,7 @@ public sealed class CheckoutEndpointTests
                     services.PostConfigure<OrderingDatabaseOptions>(options => options.ConnectionString = connectionString);
                     services.PostConfigure<CatalogueDatabaseOptions>(options => options.ConnectionString = connectionString);
                     services.PostConfigure<AccessDatabaseOptions>(options => options.ConnectionString = connectionString);
+                    services.PostConfigure<FulfilmentDatabaseOptions>(options => options.ConnectionString = connectionString);
                     configure?.Invoke(services);
                 });
             });

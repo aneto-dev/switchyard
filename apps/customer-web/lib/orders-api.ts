@@ -1,0 +1,83 @@
+import { currentDemoSessionToken } from "./demo-session";
+
+export type CustomerOrderState = "Processing" | "Delayed" | "Confirmed" | "Shipped" | "Delivered" | "NotCompleted";
+
+export type CustomerOrderSummary = {
+  orderId: string;
+  orderNumber: string;
+  state: CustomerOrderState;
+  totalAmount: number;
+  currency: string;
+  createdAtUtc: string;
+};
+
+export type CustomerOrder = CustomerOrderSummary & {
+  problem: "OutOfStock" | "PaymentDeclined" | "PaymentWindowExpired" | "Unknown" | null;
+  lines: { skuCode: string; productName: string; quantity: number; unitPriceAmount: number; lineTotalAmount: number; currency: string }[];
+  shipments: { itemQuantity: number; dispatchedAtUtc: string | null; deliveredAtUtc: string | null }[];
+};
+
+export type OrdersResult<T> = { kind: "ok"; value: T } | { kind: "noSession" } | { kind: "notFound" };
+
+const apiBaseUrl = process.env.SWITCHYARD_API_URL ?? "http://localhost:5000";
+
+async function getForSession<T>(path: string): Promise<OrdersResult<T>> {
+  const token = await currentDemoSessionToken();
+
+  if (!token) {
+    return { kind: "noSession" };
+  }
+
+  const response = await fetch(new URL(path, apiBaseUrl), {
+    headers: { Authorization: `DemoSession ${token}` },
+    cache: "no-store",
+  });
+
+  // An expired or removed session can no longer see the orders it placed.
+  if (response.status === 401) {
+    return { kind: "noSession" };
+  }
+
+  if (response.status === 404) {
+    return { kind: "notFound" };
+  }
+
+  if (!response.ok) {
+    throw new Error(`Loading orders failed with status ${response.status}.`);
+  }
+
+  return { kind: "ok", value: (await response.json()) as T };
+}
+
+export function listMyOrders(): Promise<OrdersResult<CustomerOrderSummary[]>> {
+  return getForSession<CustomerOrderSummary[]>("/api/customer/orders");
+}
+
+export function getMyOrder(orderId: string): Promise<OrdersResult<CustomerOrder>> {
+  return getForSession<CustomerOrder>(`/api/customer/orders/${encodeURIComponent(orderId)}`);
+}
+
+export const stateLabels: Record<CustomerOrderState, string> = {
+  Processing: "Processing",
+  Delayed: "Taking a little longer",
+  Confirmed: "Confirmed",
+  Shipped: "Shipped",
+  Delivered: "Delivered",
+  NotCompleted: "Not completed",
+};
+
+export const stateExplanations: Record<CustomerOrderState, string> = {
+  Processing: "We're reserving stock and authorising payment.",
+  Delayed: "We're still confirming your payment. There's nothing you need to do.",
+  Confirmed: "Your order is confirmed and being prepared.",
+  Shipped: "Your order is on its way.",
+  Delivered: "Your order has been delivered.",
+  NotCompleted: "We couldn't complete this order and you haven't been charged.",
+};
+
+export const problemExplanations: Record<NonNullable<CustomerOrder["problem"]>, string> = {
+  OutOfStock: "Some items were out of stock.",
+  PaymentDeclined: "Your payment was declined.",
+  PaymentWindowExpired: "Payment took too long, so the items we were holding for you were released.",
+  Unknown: "Something went wrong while placing it.",
+};

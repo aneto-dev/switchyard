@@ -47,9 +47,11 @@ All notable Switchyard changes will be recorded here.
 - Catalogue-priced, idempotent checkout endpoint and a customer-web basket, checkout and order confirmation.
 - Demo stock for every catalogue SKU, loaded with the catalogue by a single repeatable seed script.
 - Demo sessions (ADR-0005): hashed 24-hour tokens in a new Access context, checkout requiring a session, orders recording their owner, owner-scoped idempotency and rate limits on session creation and checkout.
+- Customer order list and detail scoped to the demo session's own orders, with plain-language status and failure reasons, and My orders pages in customer-web.
 
 ### Fixed
 
+- `GET /api/orders/{orderId}`, which had no ownership check, is now Development-only; checkout points customers at their own order view.
 - Confirmed orders now commit their inventory reservations, so reservation expiry can no longer return stock that belongs to a confirmed order.
 - Client-priced order creation (`POST /api/orders`) is now only mapped in Development; customers order through the catalogue-priced checkout.
 - A duplicate payment authorisation request that committed between the store's decision and order checks was rejected as a conflict instead of being replayed.
