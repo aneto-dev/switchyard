@@ -28,6 +28,7 @@ Implemented so far:
 - Catalogue context with a public product listing and a repeatable synthetic demo range
 - customer-web shop page listing products, options and prices
 - catalogue-priced checkout endpoint and a cookie-held basket in customer-web
+- anonymous demo sessions with hashed tokens, owned orders and rate-limited session creation and checkout
 - idempotent order acceptance backed by PostgreSQL
 - Inventory stock and reservation domain model
 - durable reservation request idempotency
@@ -166,6 +167,7 @@ From a clean clone at the repository root:
 Copy-Item .env.example .env
 npm ci
 docker compose -f infrastructure/local/compose.yml up -d postgres
+./scripts/apply-access-migrations.ps1
 ./scripts/apply-catalogue-migrations.ps1
 ./scripts/apply-ordering-migrations.ps1
 ./scripts/apply-inventory-migrations.ps1
@@ -237,6 +239,17 @@ The endpoint is public in every environment, since browsing needs no identity. I
 
 The demo range is synthetic and lives in `infrastructure/local/seed/`: `catalogue-demo.sql` for products and prices and `inventory-demo.sql` for stock of every demo SKU, both loaded by `./scripts/seed-demo.ps1`. Seeds are kept out of the migrations so demo data never becomes schema history, and they can be re-run safely. The stock seed only inserts missing SKUs, so re-running it during a demo cannot reset stock underneath live reservations. `BIKE-001-58` is deliberately short (2 on hand) so the demo can show a stock rejection and its compensation. Catalogue has no domain project yet: this slice is read-only, so the invariants (unique slugs and SKUs, positive prices, ISO currency codes) are database constraints until product management or pricing changes need domain behaviour.
 
+## Demo sessions
+
+Public visitors get a short-lived, capability-limited demo session (ADR-0005) instead of an account.
+
+```text
+POST /api/demo-sessions        ->  { "token": "...", "expiresAtUtc": "..." }
+Authorization: DemoSession <token>
+```
+
+The token is random, valid for 24 hours and stored only as a SHA-256 hash in the Access context's `access.demo_sessions` table. Orders placed with a session record `demo:<session id>` as their owner, and idempotency keys are scoped to that owner. Session creation is rate limited per client address and checkout per session; both limits are configurable under `RateLimits`. `apps/customer-web` starts a session at first checkout and keeps the token in an httpOnly cookie, so browser JavaScript never sees it. See the implementation notes in ADR-0005.
+
 ## Basket and checkout
 
 ```text
@@ -246,7 +259,7 @@ Idempotency-Key: <one key per basket version>
 { "lines": [ { "skuCode": "PUMP-001", "quantity": 2 } ] }
 ```
 
-Customers send only SKUs and quantities. The API reads each SKU's current name and price through Catalogue's read query and passes those lines to Ordering's existing order handler, so Ordering never reads Catalogue's tables and the client never sets a price. Repeated SKUs are merged, each SKU is capped at 10 for the public demo, and SKUs that are unknown, inactive or on an unpublished product are rejected per line. The response matches `POST /api/orders`: `201` for a new order, `200` for a replay of the same key and basket, and `409` if the key is reused with different content, which includes a retry after a catalogue price change.
+Checkout requires a demo session, and the order records the session as its owner. Customers send only SKUs and quantities. The API reads each SKU's current name and price through Catalogue's read query and passes those lines to Ordering's existing order handler, so Ordering never reads Catalogue's tables and the client never sets a price. Repeated SKUs are merged, each SKU is capped at 10 for the public demo, and SKUs that are unknown, inactive or on an unpublished product are rejected per line. The response matches `POST /api/orders`: `201` for a new order, `200` for a replay of the same key and basket, and `409` if the key is reused with different content, which includes a retry after a catalogue price change and the same key from another session. A missing, tampered or expired session gets `401`.
 
 `apps/customer-web` keeps the basket in an httpOnly cookie holding only SKUs, quantities and a checkout key. The key changes whenever the basket changes, so a repeated "Place order" replays the same order while a changed basket is a new checkout. Prices on the basket page are read fresh from the catalogue for review; the order total always comes from the API. The confirmation page shows the order number and total from the checkout response rather than reading the order back, because customer order pages wait for customer identity (ADR-0004).
 
@@ -278,7 +291,7 @@ The first successful request returns `201 Created` with a `Location` header for 
 
 Database migrations remain explicit deployment work. The API does not migrate the database on startup.
 
-`/health/live` stays process-only while `/health/ready` checks the Ordering and Catalogue PostgreSQL dependencies.
+`/health/live` stays process-only while `/health/ready` checks the Ordering, Catalogue and Access PostgreSQL dependencies.
 
 ## Operations order view
 
@@ -299,7 +312,7 @@ The returns endpoint follows the same pattern over Returns' own tables: delivere
 
 These endpoints have no authentication yet, so the API only maps them in the `Development` environment. Operations roles from ADR-0004 arrive with the v0.9 security milestone.
 
-`apps/operations-web` renders the list at `/orders` and the detail at `/orders/{orderId}`. It calls the API server-side using `SWITCHYARD_API_URL` (default `http://localhost:5000`). The API needs `ConnectionStrings:Ordering` plus `ConnectionStrings:Fulfilment` and `ConnectionStrings:Returns` for the fulfilment and returns endpoints.
+`apps/operations-web` renders the list at `/orders` and the detail at `/orders/{orderId}`. It calls the API server-side using `SWITCHYARD_API_URL` (default `http://localhost:5000`). The API needs `ConnectionStrings:Ordering` plus `ConnectionStrings:Fulfilment` and `ConnectionStrings:Returns` for the fulfilment and returns endpoints. `ConnectionStrings:Access` is required for demo sessions.
 ## Verification
 
 Run the repository check with an ephemeral local PostgreSQL dependency:
@@ -320,6 +333,8 @@ src/
   Switchyard.Messaging/
   Switchyard.Messaging.ServiceBus/
   Switchyard.Worker/
+  Switchyard.Access.Application/
+  Switchyard.Access.Infrastructure/
   Switchyard.Catalogue.Application/
   Switchyard.Catalogue.Infrastructure/
   Switchyard.Inventory.Domain/

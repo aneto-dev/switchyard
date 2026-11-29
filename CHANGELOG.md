@@ -46,6 +46,7 @@ All notable Switchyard changes will be recorded here.
 - Catalogue context with products, variants and sellable prices, a public product listing endpoint, a repeatable synthetic demo seed and a customer-web shop page.
 - Catalogue-priced, idempotent checkout endpoint and a customer-web basket, checkout and order confirmation.
 - Demo stock for every catalogue SKU, loaded with the catalogue by a single repeatable seed script.
+- Demo sessions (ADR-0005): hashed 24-hour tokens in a new Access context, checkout requiring a session, orders recording their owner, owner-scoped idempotency and rate limits on session creation and checkout.
 
 ### Fixed
 

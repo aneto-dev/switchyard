@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Switchyard.Api.Operations;
+using Switchyard.Api.Access;
 using Switchyard.Api.Catalogue;
 using Switchyard.Api.Ordering;
 using Switchyard.Fulfilment.Application.Requests;
@@ -308,6 +309,8 @@ public sealed class OperationsOrderEndpointTests
                     services.PostConfigure<OrderingDatabaseOptions>(
                         options => options.ConnectionString = connectionString);
                     services.PostConfigure<CatalogueDatabaseOptions>(
+                        options => options.ConnectionString = connectionString);
+                    services.PostConfigure<AccessDatabaseOptions>(
                         options => options.ConnectionString = connectionString);
                     services.PostConfigure<FulfilmentDatabaseOptions>(
                         options => options.ConnectionString = connectionString);

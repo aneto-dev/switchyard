@@ -12,5 +12,7 @@ internal sealed class OrderRecord
 
     public OrderStatus Status { get; set; }
 
+    public string? OwnerReference { get; set; }
+
     public List<OrderLineRecord> Lines { get; } = [];
 }

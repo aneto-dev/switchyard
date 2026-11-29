@@ -9,9 +9,11 @@ public sealed class Order
         OrderNumber orderNumber,
         IReadOnlyList<OrderLine> lines,
         DateTimeOffset createdAtUtc,
-        OrderStatus status)
+        OrderStatus status,
+        OrderOwner? owner)
     {
         Id = id;
+        Owner = owner;
         OrderNumber = orderNumber;
         _lines = lines;
         CreatedAtUtc = createdAtUtc.ToUniversalTime();
@@ -22,6 +24,9 @@ public sealed class Order
     public OrderId Id { get; }
 
     public OrderNumber OrderNumber { get; }
+
+    // Null for orders placed without a customer identity (development tooling, older orders).
+    public OrderOwner? Owner { get; }
 
     public IReadOnlyList<OrderLine> Lines => _lines;
 
@@ -35,7 +40,8 @@ public sealed class Order
         OrderId id,
         OrderNumber orderNumber,
         IEnumerable<OrderLine> lines,
-        DateTimeOffset createdAtUtc)
+        DateTimeOffset createdAtUtc,
+        OrderOwner? owner = null)
     {
         ArgumentNullException.ThrowIfNull(id);
         ArgumentNullException.ThrowIfNull(orderNumber);
@@ -47,7 +53,8 @@ public sealed class Order
             orderNumber,
             Array.AsReadOnly(materializedLines),
             createdAtUtc,
-            OrderStatus.Pending);
+            OrderStatus.Pending,
+            owner);
     }
 
     public static Order Rehydrate(
@@ -55,7 +62,8 @@ public sealed class Order
         OrderNumber orderNumber,
         IEnumerable<OrderLine> lines,
         DateTimeOffset createdAtUtc,
-        OrderStatus status)
+        OrderStatus status,
+        OrderOwner? owner = null)
     {
         ArgumentNullException.ThrowIfNull(id);
         ArgumentNullException.ThrowIfNull(orderNumber);
@@ -72,7 +80,8 @@ public sealed class Order
             orderNumber,
             Array.AsReadOnly(materializedLines),
             createdAtUtc,
-            status);
+            status,
+            owner);
     }
 
     public void Confirm()

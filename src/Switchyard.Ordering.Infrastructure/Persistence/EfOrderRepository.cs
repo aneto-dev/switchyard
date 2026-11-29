@@ -22,7 +22,8 @@ public sealed class EfOrderRepository : IOrderRepository
             Id = order.Id.Value,
             OrderNumber = order.OrderNumber.Value,
             CreatedAtUtc = order.CreatedAtUtc,
-            Status = order.Status
+            Status = order.Status,
+            OwnerReference = order.Owner?.Reference
         };
 
         for (var position = 0; position < order.Lines.Count; position++)
@@ -74,7 +75,8 @@ public sealed class EfOrderRepository : IOrderRepository
             new OrderNumber(record.OrderNumber),
             lines,
             record.CreatedAtUtc,
-            record.Status);
+            record.Status,
+            record.OwnerReference is null ? null : new OrderOwner(record.OwnerReference));
     }
 
     public async Task UpdateAsync(

@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Npgsql;
+using Switchyard.Api.Access;
 using Switchyard.Api.Catalogue;
 using Switchyard.Api.Ordering;
 using Switchyard.Ordering.Infrastructure.Persistence;
@@ -180,6 +181,7 @@ public sealed class OrderingEndpointTests
 
                     services.PostConfigure<OrderingDatabaseOptions>(options => options.ConnectionString = unused);
                     services.PostConfigure<CatalogueDatabaseOptions>(options => options.ConnectionString = unused);
+                    services.PostConfigure<AccessDatabaseOptions>(options => options.ConnectionString = unused);
                 });
             });
         using var client = application.CreateClient();
@@ -297,6 +299,8 @@ public sealed class OrderingEndpointTests
                     services.PostConfigure<OrderingDatabaseOptions>(
                         options => options.ConnectionString = connectionString);
                     services.PostConfigure<CatalogueDatabaseOptions>(
+                        options => options.ConnectionString = connectionString);
+                    services.PostConfigure<AccessDatabaseOptions>(
                         options => options.ConnectionString = connectionString);
                 });
             });

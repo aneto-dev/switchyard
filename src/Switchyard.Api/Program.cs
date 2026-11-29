@@ -1,8 +1,12 @@
 using System.Text.Json;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
+using Switchyard.Access.Application.DemoSessions;
+using Switchyard.Access.Infrastructure.Persistence;
+using Switchyard.Api.Access;
 using Switchyard.Api.Catalogue;
 using Switchyard.Api.Checkout;
 using Switchyard.Api.Health;
@@ -25,7 +29,8 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddOpenApi();
 builder.Services.AddHealthChecks()
                 .AddCheck<OrderingDatabaseHealthCheck>("ordering-database", tags: HealthCheckTags.Ready)
-                .AddCheck<CatalogueDatabaseHealthCheck>("catalogue-database", tags: HealthCheckTags.Ready);
+                .AddCheck<CatalogueDatabaseHealthCheck>("catalogue-database", tags: HealthCheckTags.Ready)
+                .AddCheck<AccessDatabaseHealthCheck>("access-database", tags: HealthCheckTags.Ready);
 
 builder.Services.AddOptions<OrderingDatabaseOptions>()
                 .Configure<IConfiguration>((options, configuration) =>
@@ -43,6 +48,31 @@ builder.Services.AddDbContext<OrderingDbContext>((serviceProvider, options) =>
 
     options.UseNpgsql(databaseOptions.ConnectionString);
 });
+
+builder.Services.AddOptions<AccessDatabaseOptions>()
+                .Configure<IConfiguration>((options, configuration) =>
+                {
+                    options.ConnectionString = configuration.GetConnectionString(AccessDatabaseOptions.ConnectionStringName)
+                                               ?? string.Empty;
+                })
+                .Validate(options => !string.IsNullOrWhiteSpace(options.ConnectionString),
+                          "Connection string 'Access' is required.")
+                .ValidateOnStart();
+
+builder.Services.AddDbContext<AccessDbContext>((serviceProvider, options) =>
+{
+    var databaseOptions = serviceProvider.GetRequiredService<IOptions<AccessDatabaseOptions>>().Value;
+
+    options.UseNpgsql(databaseOptions.ConnectionString);
+});
+
+builder.Services.AddScoped<IDemoSessionStore, EfDemoSessionStore>();
+builder.Services.AddScoped<DemoSessionService>();
+builder.Services.AddAuthentication(DemoSessionAuthenticationHandler.SchemeName)
+                .AddScheme<AuthenticationSchemeOptions, DemoSessionAuthenticationHandler>(
+                    DemoSessionAuthenticationHandler.SchemeName, configureOptions: null);
+builder.Services.AddAuthorization();
+builder.Services.AddPublicDemoRateLimits();
 
 builder.Services.AddOptions<CatalogueDatabaseOptions>()
                 .Configure<IConfiguration>((options, configuration) =>
@@ -129,6 +159,11 @@ app.MapGet("/", () => Results.Ok(new
     version = "0.5.0-dev"
 }));
 
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseRateLimiter();
+
+app.MapDemoSessionEndpoints();
 app.MapCatalogueEndpoints();
 app.MapCheckoutEndpoints();
 app.MapOrderingEndpoints();
