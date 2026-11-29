@@ -7,7 +7,10 @@ namespace Switchyard.Ordering.Application.Orders;
 
 internal static class OrderRequestFingerprint
 {
-    public static string Calculate(IReadOnlyCollection<CreatePendingOrderLine> lines)
+    // The owner is part of the fingerprint so another owner reusing an idempotency key gets a
+    // conflict instead of a replay of someone else's order. Unowned requests hash exactly as before,
+    // so fingerprints already stored stay valid.
+    public static string Calculate(IReadOnlyCollection<CreatePendingOrderLine> lines, OrderOwner? owner = null)
     {
         ArgumentNullException.ThrowIfNull(lines);
 
@@ -48,6 +51,12 @@ internal static class OrderRequestFingerprint
             Append(builder, line.Quantity.ToString(CultureInfo.InvariantCulture));
             Append(builder, money.Amount.ToString("G29", CultureInfo.InvariantCulture));
             Append(builder, money.Currency);
+        }
+
+        if (owner is not null)
+        {
+            Append(builder, "owner");
+            Append(builder, owner.Reference);
         }
 
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(builder.ToString()));

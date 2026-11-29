@@ -38,18 +38,26 @@ public sealed class OrderingDbContext : DbContext
             {
                 table.HasCheckConstraint("ck_orders_order_number_not_blank", "btrim(order_number) <> ''");
                 table.HasCheckConstraint("ck_orders_status", "status IN (0, 1, 2)");
+                table.HasCheckConstraint(
+                    "ck_orders_owner_reference",
+                    "owner_reference IS NULL OR owner_reference ~ '^[a-z]+:[^[:space:]]+$'");
             });
         order.HasKey(record => record.Id).HasName("pk_orders");
         order.Property(record => record.Id).HasColumnName("id");
         order.Property(record => record.OrderNumber).HasColumnName("order_number").IsRequired();
         order.Property(record => record.CreatedAtUtc).HasColumnName("created_at_utc").IsRequired();
         order.Property(record => record.Status).HasColumnName("status").HasConversion<int>().IsRequired();
+        order.Property(record => record.OwnerReference).HasColumnName("owner_reference").HasMaxLength(100);
         order.HasIndex(record => record.OrderNumber).IsUnique().HasDatabaseName("ux_orders_order_number");
         // Back the operations recent-order list, with and without a status filter.
         order.HasIndex(record => new { record.CreatedAtUtc, record.Id })
              .HasDatabaseName("ix_orders_created_at_utc_id");
         order.HasIndex(record => new { record.Status, record.CreatedAtUtc, record.Id })
              .HasDatabaseName("ix_orders_status_created_at_utc_id");
+        // Backs a customer's own order list.
+        order.HasIndex(record => new { record.OwnerReference, record.CreatedAtUtc, record.Id })
+             .HasDatabaseName("ix_orders_owner_reference_created_at_utc_id")
+             .HasFilter("owner_reference IS NOT NULL");
 
         var line = modelBuilder.Entity<OrderLineRecord>();
         line.ToTable(

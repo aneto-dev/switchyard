@@ -1,4 +1,6 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Switchyard.Api.Access;
 using Switchyard.Api.Ordering;
 using Switchyard.Catalogue.Application.Products;
 using Switchyard.Ordering.Application.Orders;
@@ -18,9 +20,12 @@ public static class CheckoutEndpoints
     {
         ArgumentNullException.ThrowIfNull(endpoints);
 
+        // Every order placed through checkout belongs to the caller's demo session (ADR-0005).
         endpoints.MapPost("/api/checkout", CheckoutAsync)
                  .WithTags("Checkout")
-                 .WithName("Checkout");
+                 .WithName("Checkout")
+                 .RequireAuthorization()
+                 .RequireRateLimiting(RateLimiting.CheckoutPolicy);
 
         return endpoints;
     }
@@ -33,6 +38,9 @@ public static class CheckoutEndpoints
         CheckoutRequest request, ICatalogueProductQueries catalogue, CreatePendingOrderHandler handler,
         LinkGenerator linkGenerator, HttpContext httpContext, CancellationToken cancellationToken)
     {
+        var owner = httpContext.User.FindFirstValue(DemoSessionAuthenticationHandler.OwnerClaimType)
+                    ?? throw new InvalidOperationException("Checkout requires an authenticated owner.");
+
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
         var keys = httpContext.Request.Headers[IdempotencyKeyHeader];
         var idempotencyKey = keys.Count == 1 ? keys[0]?.Trim() : null;
@@ -89,12 +97,14 @@ public static class CheckoutEndpoints
 
         try
         {
-            result = await handler.HandleAsync(new CreatePendingOrderCommand(idempotencyKey!, lines), cancellationToken);
+            result = await handler.HandleAsync(
+                new CreatePendingOrderCommand(idempotencyKey!, lines, owner), cancellationToken);
         }
         catch (OrderRequestConflictException exception)
         {
             // Also reached when a retry with the same key arrives after a catalogue price change,
-            // because the original order was accepted at the old price.
+            // because the original order was accepted at the old price, and when another session
+            // reuses this key, which must never replay someone else's order.
             return TypedResults.Conflict(new CreateOrderConflictResponse(exception.Message));
         }
 

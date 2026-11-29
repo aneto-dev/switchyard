@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
+using Switchyard.Api.Access;
 using Switchyard.Api.Catalogue;
 using Switchyard.Api.Ordering;
 using Switchyard.Catalogue.Infrastructure.Persistence;
@@ -57,6 +58,8 @@ public sealed class CatalogueEndpointTests
                     services.PostConfigure<OrderingDatabaseOptions>(
                         databaseOptions => databaseOptions.ConnectionString = connectionString);
                     services.PostConfigure<CatalogueDatabaseOptions>(
+                        databaseOptions => databaseOptions.ConnectionString = connectionString);
+                    services.PostConfigure<AccessDatabaseOptions>(
                         databaseOptions => databaseOptions.ConnectionString = connectionString);
                 });
             });

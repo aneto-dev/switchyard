@@ -8,6 +8,8 @@
     </PackageReference>
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\Switchyard.Access.Application\Switchyard.Access.Application.csproj" />
+    <ProjectReference Include="..\Switchyard.Access.Infrastructure\Switchyard.Access.Infrastructure.csproj" />
     <ProjectReference Include="..\Switchyard.Catalogue.Application\Switchyard.Catalogue.Application.csproj" />
     <ProjectReference Include="..\Switchyard.Catalogue.Infrastructure\Switchyard.Catalogue.Infrastructure.csproj" />
     <ProjectReference Include="..\Switchyard.Messaging\Switchyard.Messaging.csproj" />

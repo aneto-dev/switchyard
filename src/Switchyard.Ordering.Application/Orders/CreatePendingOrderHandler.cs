@@ -45,7 +45,8 @@ public sealed class CreatePendingOrderHandler
         ArgumentNullException.ThrowIfNull(command.Lines);
 
         var idempotencyKey = NormalizeIdempotencyKey(command.IdempotencyKey);
-        var requestFingerprint = OrderRequestFingerprint.Calculate(command.Lines);
+        var owner = command.OwnerReference is null ? null : new OrderOwner(command.OwnerReference);
+        var requestFingerprint = OrderRequestFingerprint.Calculate(command.Lines, owner);
         var existingRequest = await _orderRequestRepository.GetByIdempotencyKeyAsync(
             idempotencyKey,
             cancellationToken);
@@ -74,7 +75,8 @@ public sealed class CreatePendingOrderHandler
             OrderId.New(),
             orderNumber,
             lines,
-            acceptedAtUtc);
+            acceptedAtUtc,
+            owner);
         var acceptedRequest = new AcceptedOrderRequest(
             idempotencyKey,
             requestFingerprint,

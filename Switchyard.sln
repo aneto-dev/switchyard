@@ -66,6 +66,10 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Switchyard.Catalogue.Applic
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Switchyard.Catalogue.Infrastructure", "src\Switchyard.Catalogue.Infrastructure\Switchyard.Catalogue.Infrastructure.csproj", "{0B3D03E7-6FAB-46FA-B4E8-4CB6C73DAFB8}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Switchyard.Access.Application", "src\Switchyard.Access.Application\Switchyard.Access.Application.csproj", "{E0056004-EAD5-4986-8CA1-2D16B8CC0623}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Switchyard.Access.Infrastructure", "src\Switchyard.Access.Infrastructure\Switchyard.Access.Infrastructure.csproj", "{3132E78F-A739-4250-9E87-FF4D0492CC8C}"
+EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Switchyard.Returns.Domain.Tests", "tests\Switchyard.Returns.Domain.Tests\Switchyard.Returns.Domain.Tests.csproj", "{D870FFB7-2F83-4B28-AB6F-C6119F2A0004}"
 EndProject
 Global
@@ -202,6 +206,14 @@ Global
 	{0B3D03E7-6FAB-46FA-B4E8-4CB6C73DAFB8}.Debug|Any CPU.Build.0 = Debug|Any CPU
 	{0B3D03E7-6FAB-46FA-B4E8-4CB6C73DAFB8}.Release|Any CPU.ActiveCfg = Release|Any CPU
 	{0B3D03E7-6FAB-46FA-B4E8-4CB6C73DAFB8}.Release|Any CPU.Build.0 = Release|Any CPU
+	{E0056004-EAD5-4986-8CA1-2D16B8CC0623}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+	{E0056004-EAD5-4986-8CA1-2D16B8CC0623}.Debug|Any CPU.Build.0 = Debug|Any CPU
+	{E0056004-EAD5-4986-8CA1-2D16B8CC0623}.Release|Any CPU.ActiveCfg = Release|Any CPU
+	{E0056004-EAD5-4986-8CA1-2D16B8CC0623}.Release|Any CPU.Build.0 = Release|Any CPU
+	{3132E78F-A739-4250-9E87-FF4D0492CC8C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+	{3132E78F-A739-4250-9E87-FF4D0492CC8C}.Debug|Any CPU.Build.0 = Debug|Any CPU
+	{3132E78F-A739-4250-9E87-FF4D0492CC8C}.Release|Any CPU.ActiveCfg = Release|Any CPU
+	{3132E78F-A739-4250-9E87-FF4D0492CC8C}.Release|Any CPU.Build.0 = Release|Any CPU
 	{D870FFB7-2F83-4B28-AB6F-C6119F2A0004}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 	{D870FFB7-2F83-4B28-AB6F-C6119F2A0004}.Debug|Any CPU.Build.0 = Debug|Any CPU
 	{D870FFB7-2F83-4B28-AB6F-C6119F2A0004}.Release|Any CPU.ActiveCfg = Release|Any CPU

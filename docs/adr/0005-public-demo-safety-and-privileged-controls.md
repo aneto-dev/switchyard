@@ -37,6 +37,19 @@ There is no unauthenticated global reset endpoint. Demo data is synthetic and au
 - Public scenario APIs require rate limiting and cost bounds.
 - Demo cleanup becomes observable background work.
 
+## Implementation notes
+
+Added in v0.8 (2026-11). These record how the decision is implemented; the decision itself is unchanged.
+
+- DemoSessions belong to a small Access context with its own `access` schema.
+- `POST /api/demo-sessions` issues a random 256-bit token that is valid for 24 hours. Only its SHA-256 hash is stored, so the sessions table cannot be used to impersonate a session.
+- The API authenticates `Authorization: DemoSession <token>`. Unknown, tampered and expired tokens all get the same `401`.
+- Resources record an owner reference of the form `demo:<session id>`, which names the session rather than the credential. Customer sign-in can later use its own scheme without changing the owning context.
+- Customer Web keeps the token in an httpOnly cookie and forwards it server-side, so browser JavaScript never sees it and the API never relies on cookies.
+- Session creation is rate limited per client address and checkout per session.
+- Idempotency keys are scoped to the owner, so another session reusing a key gets a conflict instead of a replay of someone else's order.
+- Expired sessions are rejected but not yet removed; cleanup of expired sessions and their demo data is still to come.
+
 ## Rejected alternatives
 
 - Shared public admin account.

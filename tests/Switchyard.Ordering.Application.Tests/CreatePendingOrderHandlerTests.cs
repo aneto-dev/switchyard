@@ -168,6 +168,35 @@ public sealed class CreatePendingOrderHandlerTests
     }
 
     [Fact]
+    public async Task IdempotencyKeysAreScopedToTheOrderOwner()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var orderRepository = new RecordingOrderRepository();
+        var handler = CreateHandler(
+            orderRepository,
+            new RecordingOrderRequestRepository(),
+            new RecordingPlacementProcessRepository(),
+            new RecordingUnitOfWork(),
+            new RecordingOutboxWriter(),
+            new FixedOrderNumberGenerator(new OrderNumber("SW-00100000")),
+            DateTimeOffset.UnixEpoch);
+        var owned = CreateCommand("checkout-owned") with { OwnerReference = "demo:session-a" };
+
+        var created = await handler.HandleAsync(owned, cancellationToken);
+        var replayed = await handler.HandleAsync(owned, cancellationToken);
+
+        Assert.True(replayed.Replayed);
+        Assert.Equal(created.OrderId, replayed.OrderId);
+        Assert.Equal("demo:session-a", orderRepository.AddedOrder?.Owner?.Reference);
+
+        // Same key and basket from another owner, or with no owner, must not replay this order.
+        await Assert.ThrowsAsync<OrderRequestConflictException>(
+            () => handler.HandleAsync(owned with { OwnerReference = "demo:session-b" }, cancellationToken));
+        await Assert.ThrowsAsync<OrderRequestConflictException>(
+            () => handler.HandleAsync(owned with { OwnerReference = null }, cancellationToken));
+    }
+
+    [Fact]
     public async Task RejectsDifferentRequestUsingSameIdempotencyKey()
     {
         var cancellationToken = TestContext.Current.CancellationToken;

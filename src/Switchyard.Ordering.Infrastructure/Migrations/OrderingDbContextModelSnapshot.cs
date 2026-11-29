@@ -324,6 +324,11 @@ namespace Switchyard.Ordering.Infrastructure.Migrations
                         .HasColumnType("text")
                         .HasColumnName("order_number");
 
+                    b.Property<string>("OwnerReference")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("owner_reference");
+
                     b.Property<int>("Status")
                         .HasColumnType("integer")
                         .HasColumnName("status");
@@ -338,12 +343,18 @@ namespace Switchyard.Ordering.Infrastructure.Migrations
                     b.HasIndex("CreatedAtUtc", "Id")
                         .HasDatabaseName("ix_orders_created_at_utc_id");
 
+                    b.HasIndex("OwnerReference", "CreatedAtUtc", "Id")
+                        .HasDatabaseName("ix_orders_owner_reference_created_at_utc_id")
+                        .HasFilter("owner_reference IS NOT NULL");
+
                     b.HasIndex("Status", "CreatedAtUtc", "Id")
                         .HasDatabaseName("ix_orders_status_created_at_utc_id");
 
                     b.ToTable("orders", "ordering", t =>
                         {
                             t.HasCheckConstraint("ck_orders_order_number_not_blank", "btrim(order_number) <> ''");
+
+                            t.HasCheckConstraint("ck_orders_owner_reference", "owner_reference IS NULL OR owner_reference ~ '^[a-z]+:[^[:space:]]+$'");
 
                             t.HasCheckConstraint("ck_orders_status", "status IN (0, 1, 2)");
                         });
