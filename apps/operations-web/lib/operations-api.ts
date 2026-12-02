@@ -107,6 +107,16 @@ export type OrderFulfilment = {
   lines: FulfilmentLine[];
   shipments: FulfilmentShipment[];
   cancellations: FulfilmentCancellation[];
+  actions: FulfilmentAction[];
+};
+
+export type FulfilmentActionKind = "Prepare" | "Pack" | "Dispatch" | "Deliver";
+
+export type FulfilmentAction = {
+  kind: FulfilmentActionKind;
+  shipmentId: string | null;
+  enabled: boolean;
+  disabledReason: string | null;
 };
 
 export type ReturnRefund = {
@@ -212,4 +222,38 @@ export function getOrderFulfilment(orderId: string): Promise<OrderFulfilment | n
 // Null until a shipment for the order has been delivered.
 export function getOrderReturns(orderId: string): Promise<OrderReturns | null> {
   return getJson<OrderReturns>(`/api/operations/orders/${encodeURIComponent(orderId)}/returns`);
+}
+
+const actionPaths: Record<FulfilmentActionKind, (shipmentId: string | null) => string> = {
+  Prepare: () => "prepare",
+  Pack: () => "shipments",
+  Dispatch: (shipmentId) => `shipments/${encodeURIComponent(shipmentId ?? "")}/dispatch`,
+  Deliver: (shipmentId) => `shipments/${encodeURIComponent(shipmentId ?? "")}/deliver`,
+};
+
+// "rejected" means the API refused the action because the state moved on (another operator, a
+// cancellation); the reloaded page shows the current state and reasons.
+export async function runFulfilmentAction(
+  orderId: string,
+  kind: FulfilmentActionKind,
+  shipmentId: string | null,
+  actionId: string,
+): Promise<"done" | "rejected"> {
+  const path = `/api/operations/orders/${encodeURIComponent(orderId)}/fulfilment/${actionPaths[kind](shipmentId)}`;
+  const response = await fetch(new URL(path, apiBaseUrl), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ actionId }),
+    cache: "no-store",
+  });
+
+  if (response.ok) {
+    return "done";
+  }
+
+  if (response.status === 409 || response.status === 404) {
+    return "rejected";
+  }
+
+  throw new OperationsApiError(`The fulfilment action failed with status ${response.status}.`);
 }

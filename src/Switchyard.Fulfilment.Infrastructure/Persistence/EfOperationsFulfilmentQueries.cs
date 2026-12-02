@@ -34,6 +34,10 @@ public sealed class EfOperationsFulfilmentQueries : IOperationsFulfilmentQueries
             return null;
         }
 
+        var shipmentByUnit = request.Shipments
+            .SelectMany(shipment => shipment.Units.Select(unit => (unit.UnitId, shipment.ShipmentId)))
+            .ToDictionary(pair => pair.UnitId, pair => (Guid?)pair.ShipmentId);
+
         var unitQuantities = request.Units.ToDictionary(
             unit => unit.UnitId,
             unit => unit.Lines.Sum(line => line.Quantity));
@@ -82,6 +86,10 @@ public sealed class EfOperationsFulfilmentQueries : IOperationsFulfilmentQueries
                 request.PaymentCaptureResolvedAtUtc),
             lines,
             shipments,
-            cancellations);
+            cancellations,
+            request.Units
+                .OrderBy(unit => unit.CreatedAtUtc)
+                .Select(unit => new OperationsFulfilmentUnit(unit.UnitId, shipmentByUnit.GetValueOrDefault(unit.UnitId)))
+                .ToArray());
     }
 }

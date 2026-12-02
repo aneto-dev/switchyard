@@ -10,7 +10,14 @@ public sealed record OperationsFulfilmentView(
     OperationsFulfilmentCapture Capture,
     IReadOnlyList<OperationsFulfilmentLine> Lines,
     IReadOnlyList<OperationsFulfilmentShipment> Shipments,
-    IReadOnlyList<OperationsFulfilmentCancellation> Cancellations);
+    IReadOnlyList<OperationsFulfilmentCancellation> Cancellations,
+    IReadOnlyList<OperationsFulfilmentUnit> Units)
+{
+    public IReadOnlyList<OperationsFulfilmentAction> Actions => OperationsFulfilmentActions.Evaluate(this);
+}
+
+// ShipmentId is null while a prepared unit is still waiting to be packed.
+public sealed record OperationsFulfilmentUnit(Guid UnitId, Guid? ShipmentId);
 
 public sealed record OperationsFulfilmentCapture(
     FulfilmentPaymentCaptureStatus Status,

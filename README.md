@@ -30,6 +30,7 @@ Implemented so far:
 - catalogue-priced checkout endpoint and a cookie-held basket in customer-web
 - anonymous demo sessions with hashed tokens, owned orders and rate-limited session creation and checkout
 - owner-only customer order list and detail with plain-language status, and My orders pages in customer-web
+- operations fulfilment actions (prepare, pack, dispatch, deliver) with idempotent action IDs and disabled-action reasons
 - idempotent order acceptance backed by PostgreSQL
 - Inventory stock and reservation domain model
 - durable reservation request idempotency
@@ -318,6 +319,18 @@ GET /api/operations/orders/{orderId}/returns
 `status`, `orderNumber` and `limit` (1-100, default 25) are optional. The list is newest first and includes the placement stage; the detail adds each line's reservation state, reservation ID and expiry.
 
 The detail also shows the latest payment authorisation outcome Payments reported. Ordering already consumes those outcomes to drive placement, so it records the payment ID, provider reference, reason and reconciliation attempts in `ordering.order_payment_authorisations` within the same inbox transaction. Outcomes only move forward (indeterminate, then needs attention, then authorised or failed), so stale or replayed messages cannot overwrite a later outcome, and a conflicting payment identity or terminal outcome is dead-lettered. The fulfilment endpoint reads Fulfilment's own tables: preparation status, payment capture (Fulfilment already projects capture outcomes), shipments and cancellations. It returns 404 until Fulfilment has accepted the confirmed order. Each context answers from its own schema and the order page calls both endpoints in parallel. Copying this data into a separate operations projection would add a pipeline without new information while the contexts share one deployment.
+
+Operators move an order through fulfilment with explicit intent commands rather than status edits (ADR-0004):
+
+```text
+POST /api/operations/orders/{orderId}/fulfilment/prepare
+POST /api/operations/orders/{orderId}/fulfilment/shipments
+POST /api/operations/orders/{orderId}/fulfilment/shipments/{shipmentId}/dispatch
+POST /api/operations/orders/{orderId}/fulfilment/shipments/{shipmentId}/deliver
+{ "actionId": "<new GUID per click>" }
+```
+
+They call the existing Fulfilment handlers: prepare everything still outstanding, pack prepared units into a shipment, dispatch it (the first dispatch requests payment capture in the same transaction) and mark it delivered (which publishes `shipment-delivered` and opens Returns). The action ID becomes the unit or shipment ID, or the events' causation ID, so a repeated click replays instead of acting twice. The fulfilment view returns every action with whether it is allowed now and, if not, why ("Nothing left to prepare.", "Not dispatched yet."), and operations-web shows disabled buttons with those reasons. An action the state has moved past returns `409`. Like the other operations endpoints, these are Development-only until operations sign-in exists.
 
 The returns endpoint follows the same pattern over Returns' own tables: delivered, awaiting-return and returned quantities per line, return requests with their receipts, and the refund status Returns has projected for each receipt. It returns 404 until a shipment for the order has been delivered.
 
