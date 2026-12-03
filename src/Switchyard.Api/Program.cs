@@ -193,6 +193,7 @@ if (app.Environment.IsDevelopment())
     app.MapOrderingEndpoints();
     app.MapOperationsOrderEndpoints();
     app.MapFulfilmentActionEndpoints();
+    app.MapReturnActionEndpoints();
 }
 
 app.MapHealthChecks("/health/live", new HealthCheckOptions

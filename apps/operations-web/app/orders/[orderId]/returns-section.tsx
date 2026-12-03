@@ -1,7 +1,57 @@
 import { Identifier } from "@/app/components/detail-fields";
 import { StateBadge } from "@/app/components/state-badge";
 import { formatDateTime, formatMoney } from "@/lib/format";
-import type { OrderLine, OrderReturns } from "@/lib/operations-api";
+import type { OrderLine, OrderReturns, ReturnAction } from "@/lib/operations-api";
+import { actionButtonClass } from "./action-styles";
+import { performAuthoriseReturn, performReceiveReturn } from "./actions";
+
+// Fresh action IDs per render: submitting the same form twice replays instead of acting twice.
+function AuthoriseForm({ orderId, action }: { orderId: string; action: ReturnAction }) {
+  if (!action.enabled) {
+    return <span className="text-xs text-[var(--muted)]">{action.disabledReason}</span>;
+  }
+
+  return (
+    <form action={performAuthoriseReturn} className="flex items-center justify-end gap-2">
+      <input type="hidden" name="orderId" value={orderId} />
+      <input type="hidden" name="orderLineId" value={action.orderLineId ?? ""} />
+      <input type="hidden" name="actionId" value={crypto.randomUUID()} />
+      <label className="sr-only" htmlFor={`return-quantity-${action.orderLineId}`}>
+        Quantity to return
+      </label>
+      <input
+        id={`return-quantity-${action.orderLineId}`}
+        name="quantity"
+        type="number"
+        min={1}
+        max={action.quantity}
+        defaultValue={action.quantity}
+        required
+        className="w-16 rounded-md border border-[var(--border)] bg-transparent px-2 py-1 text-right text-xs tabular-nums"
+      />
+      <button type="submit" className={actionButtonClass}>
+        Authorise return
+      </button>
+    </form>
+  );
+}
+
+function ReceiveForm({ orderId, action }: { orderId: string; action: ReturnAction }) {
+  if (!action.enabled) {
+    return <span className="text-xs text-[var(--muted)]">{action.disabledReason}</span>;
+  }
+
+  return (
+    <form action={performReceiveReturn}>
+      <input type="hidden" name="orderId" value={orderId} />
+      <input type="hidden" name="returnRequestId" value={action.returnRequestId ?? ""} />
+      <input type="hidden" name="actionId" value={crypto.randomUUID()} />
+      <button type="submit" className={actionButtonClass}>
+        Receive {action.quantity} {action.quantity === 1 ? "item" : "items"}
+      </button>
+    </form>
+  );
+}
 
 export function ReturnsSection({ returns, orderLines }: { returns: OrderReturns | null; orderLines: OrderLine[] }) {
   if (!returns) {
@@ -17,6 +67,12 @@ export function ReturnsSection({ returns, orderLines }: { returns: OrderReturns 
 
   // Returns stores order line IDs only; names come from the Ordering order lines on this page.
   const linesById = new Map(orderLines.map((line) => [line.orderLineId, line]));
+  const authoriseByLine = new Map(
+    returns.actions.filter((action) => action.kind === "Authorise").map((action) => [action.orderLineId, action]),
+  );
+  const receiveByRequest = new Map(
+    returns.actions.filter((action) => action.kind === "Receive").map((action) => [action.returnRequestId, action]),
+  );
   const lines = [...returns.lines].sort(
     (left, right) =>
       orderLines.findIndex((line) => line.orderLineId === left.orderLineId) -
@@ -28,13 +84,14 @@ export function ReturnsSection({ returns, orderLines }: { returns: OrderReturns 
       <h2 className="text-lg font-semibold">Returns and refunds</h2>
 
       <div className="overflow-x-auto rounded-lg border border-[var(--border)]">
-        <table className="w-full min-w-[36rem] text-left text-sm">
+        <table className="w-full min-w-[48rem] text-left text-sm">
           <thead className="bg-white/5 text-xs uppercase tracking-wide text-[var(--muted)]">
             <tr>
               <th className="px-4 py-3 font-medium">Product</th>
               <th className="px-4 py-3 text-right font-medium">Delivered</th>
               <th className="px-4 py-3 text-right font-medium">Awaiting return</th>
               <th className="px-4 py-3 text-right font-medium">Returned</th>
+              <th className="px-4 py-3 text-right font-medium">Return</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[var(--border)]">
@@ -50,6 +107,11 @@ export function ReturnsSection({ returns, orderLines }: { returns: OrderReturns 
                   <td className="px-4 py-3 text-right tabular-nums">{line.deliveredQuantity}</td>
                   <td className="px-4 py-3 text-right tabular-nums">{line.authorisedReturnQuantity}</td>
                   <td className="px-4 py-3 text-right tabular-nums">{line.returnedQuantity}</td>
+                  <td className="px-4 py-3 text-right">
+                    {authoriseByLine.has(line.orderLineId) ? (
+                      <AuthoriseForm orderId={returns.orderId} action={authoriseByLine.get(line.orderLineId)!} />
+                    ) : null}
+                  </td>
                 </tr>
               );
             })}
@@ -69,7 +131,12 @@ export function ReturnsSection({ returns, orderLines }: { returns: OrderReturns 
                 <span className="tabular-nums">
                   {request.quantity} {request.quantity === 1 ? "item" : "items"}
                 </span>
-                <span className="ml-auto text-[var(--muted)]">{formatDateTime(request.requestedAtUtc)}</span>
+                <span className="text-[var(--muted)]">{formatDateTime(request.requestedAtUtc)}</span>
+                <div className="ml-auto">
+                  {receiveByRequest.has(request.returnRequestId) ? (
+                    <ReceiveForm orderId={returns.orderId} action={receiveByRequest.get(request.returnRequestId)!} />
+                  ) : null}
+                </div>
               </div>
               {request.receipts.length === 0 ? (
                 <p className="px-4 py-3 text-sm text-[var(--muted)]">Nothing received yet.</p>

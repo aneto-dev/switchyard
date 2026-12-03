@@ -5,23 +5,16 @@ using Switchyard.Fulfilment.Application.Units;
 using Switchyard.Fulfilment.Domain.Requests;
 using Switchyard.Fulfilment.Infrastructure.Persistence;
 using ActionResult = Microsoft.AspNetCore.Http.HttpResults.Results<
-    Microsoft.AspNetCore.Http.HttpResults.Ok<Switchyard.Api.Operations.FulfilmentActionResponse>,
+    Microsoft.AspNetCore.Http.HttpResults.Ok<Switchyard.Api.Operations.OperationsActionResponse>,
     Microsoft.AspNetCore.Http.HttpResults.NotFound,
-    Microsoft.AspNetCore.Http.HttpResults.Conflict<Switchyard.Api.Operations.FulfilmentActionRejectedResponse>,
+    Microsoft.AspNetCore.Http.HttpResults.Conflict<Switchyard.Api.Operations.OperationsActionRejectedResponse>,
     Microsoft.AspNetCore.Http.HttpResults.ValidationProblem>;
 
 namespace Switchyard.Api.Operations;
 
-// The operator supplies a fresh action ID per click. It becomes the unit or shipment ID, or the
-// causation ID of the events, so a repeated click replays instead of acting twice.
-public sealed record FulfilmentActionRequest(Guid ActionId);
-
-public sealed record FulfilmentActionResponse(bool Replayed);
-
-public sealed record FulfilmentActionRejectedResponse(string Reason);
-
-// Explicit operator intents over Fulfilment (ADR-0004), not status edits. Mapped in Development
-// only, with the other operations endpoints, until operations sign-in exists.
+// Explicit operator intents over Fulfilment (ADR-0004), not status edits. The action ID becomes the
+// unit or shipment ID, or the causation ID of the events. Mapped in Development only, with the other
+// operations endpoints, until operations sign-in exists.
 public static class FulfilmentActionEndpoints
 {
     public static IEndpointRouteBuilder MapFulfilmentActionEndpoints(this IEndpointRouteBuilder endpoints)
@@ -40,7 +33,7 @@ public static class FulfilmentActionEndpoints
     }
 
     private static Task<ActionResult> PrepareAsync(
-        Guid orderId, FulfilmentActionRequest request, IOperationsFulfilmentQueries queries, FulfilmentDbContext dbContext,
+        Guid orderId, OperationsActionRequest request, IOperationsFulfilmentQueries queries, FulfilmentDbContext dbContext,
         TimeProvider timeProvider, CancellationToken cancellationToken) =>
         RunAsync(orderId, request, queries, async view =>
         {
@@ -64,11 +57,11 @@ public static class FulfilmentActionEndpoints
                     timeProvider.GetUtcNow()),
                 cancellationToken);
 
-            return TypedResults.Ok(new FulfilmentActionResponse(result.Replayed));
+            return TypedResults.Ok(new OperationsActionResponse(result.Replayed));
         }, cancellationToken);
 
     private static Task<ActionResult> PackAsync(
-        Guid orderId, FulfilmentActionRequest request, IOperationsFulfilmentQueries queries, FulfilmentDbContext dbContext,
+        Guid orderId, OperationsActionRequest request, IOperationsFulfilmentQueries queries, FulfilmentDbContext dbContext,
         TimeProvider timeProvider, CancellationToken cancellationToken) =>
         RunAsync(orderId, request, queries, async view =>
         {
@@ -90,11 +83,11 @@ public static class FulfilmentActionEndpoints
                     new CreateShipmentCommand(orderId, request.ActionId, unpacked, request.ActionId, timeProvider.GetUtcNow()),
                     cancellationToken);
 
-            return TypedResults.Ok(new FulfilmentActionResponse(result.Replayed));
+            return TypedResults.Ok(new OperationsActionResponse(result.Replayed));
         }, cancellationToken);
 
     private static Task<ActionResult> DispatchAsync(
-        Guid orderId, Guid shipmentId, FulfilmentActionRequest request, IOperationsFulfilmentQueries queries,
+        Guid orderId, Guid shipmentId, OperationsActionRequest request, IOperationsFulfilmentQueries queries,
         FulfilmentDbContext dbContext, TimeProvider timeProvider, CancellationToken cancellationToken) =>
         RunAsync(orderId, request, queries, async view =>
         {
@@ -117,11 +110,11 @@ public static class FulfilmentActionEndpoints
                     new DispatchShipmentCommand(orderId, shipmentId, request.ActionId, timeProvider.GetUtcNow()),
                     cancellationToken);
 
-            return TypedResults.Ok(new FulfilmentActionResponse(result.Replayed));
+            return TypedResults.Ok(new OperationsActionResponse(result.Replayed));
         }, cancellationToken);
 
     private static Task<ActionResult> DeliverAsync(
-        Guid orderId, Guid shipmentId, FulfilmentActionRequest request, IOperationsFulfilmentQueries queries,
+        Guid orderId, Guid shipmentId, OperationsActionRequest request, IOperationsFulfilmentQueries queries,
         FulfilmentDbContext dbContext, TimeProvider timeProvider, CancellationToken cancellationToken) =>
         RunAsync(orderId, request, queries, async view =>
         {
@@ -149,12 +142,12 @@ public static class FulfilmentActionEndpoints
                     new DeliverShipmentCommand(orderId, shipmentId, request.ActionId, timeProvider.GetUtcNow()),
                     cancellationToken);
 
-            return TypedResults.Ok(new FulfilmentActionResponse(result.Replayed));
+            return TypedResults.Ok(new OperationsActionResponse(result.Replayed));
         }, cancellationToken);
 
     private static async Task<ActionResult> RunAsync(
         Guid orderId,
-        FulfilmentActionRequest request,
+        OperationsActionRequest request,
         IOperationsFulfilmentQueries queries,
         Func<OperationsFulfilmentView, Task<ActionResult>> action,
         CancellationToken cancellationToken)
@@ -185,8 +178,8 @@ public static class FulfilmentActionEndpoints
         }
     }
 
-    private static Ok<FulfilmentActionResponse> Replayed() => TypedResults.Ok(new FulfilmentActionResponse(Replayed: true));
+    private static Ok<OperationsActionResponse> Replayed() => TypedResults.Ok(new OperationsActionResponse(Replayed: true));
 
-    private static Conflict<FulfilmentActionRejectedResponse> Rejected(string reason) =>
-        TypedResults.Conflict(new FulfilmentActionRejectedResponse(reason));
+    private static Conflict<OperationsActionRejectedResponse> Rejected(string reason) =>
+        TypedResults.Conflict(new OperationsActionRejectedResponse(reason));
 }

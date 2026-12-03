@@ -141,6 +141,7 @@ export type ReturnRequest = {
   quantity: number;
   requestedAtUtc: string;
   receipts: ReturnReceipt[];
+  lines: { orderLineId: string; quantity: number; receivedQuantity: number }[];
 };
 
 export type ReturnLine = {
@@ -151,10 +152,21 @@ export type ReturnLine = {
   returnedQuantity: number;
 };
 
+export type ReturnAction = {
+  kind: "Authorise" | "Receive";
+  orderLineId: string | null;
+  returnRequestId: string | null;
+  // The most the action can cover: returnable items for Authorise, outstanding items for Receive.
+  quantity: number;
+  enabled: boolean;
+  disabledReason: string | null;
+};
+
 export type OrderReturns = {
   orderId: string;
   lines: ReturnLine[];
   requests: ReturnRequest[];
+  actions: ReturnAction[];
 };
 
 export type OrderListFilter = {
@@ -233,17 +245,11 @@ const actionPaths: Record<FulfilmentActionKind, (shipmentId: string | null) => s
 
 // "rejected" means the API refused the action because the state moved on (another operator, a
 // cancellation); the reloaded page shows the current state and reasons.
-export async function runFulfilmentAction(
-  orderId: string,
-  kind: FulfilmentActionKind,
-  shipmentId: string | null,
-  actionId: string,
-): Promise<"done" | "rejected"> {
-  const path = `/api/operations/orders/${encodeURIComponent(orderId)}/fulfilment/${actionPaths[kind](shipmentId)}`;
+async function postAction(path: string, body: Record<string, unknown>): Promise<"done" | "rejected"> {
   const response = await fetch(new URL(path, apiBaseUrl), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ actionId }),
+    body: JSON.stringify(body),
     cache: "no-store",
   });
 
@@ -255,5 +261,37 @@ export async function runFulfilmentAction(
     return "rejected";
   }
 
-  throw new OperationsApiError(`The fulfilment action failed with status ${response.status}.`);
+  throw new OperationsApiError(`The action failed with status ${response.status}.`);
+}
+
+export function runFulfilmentAction(
+  orderId: string,
+  kind: FulfilmentActionKind,
+  shipmentId: string | null,
+  actionId: string,
+): Promise<"done" | "rejected"> {
+  return postAction(
+    `/api/operations/orders/${encodeURIComponent(orderId)}/fulfilment/${actionPaths[kind](shipmentId)}`,
+    { actionId },
+  );
+}
+
+export function authoriseReturn(
+  orderId: string,
+  orderLineId: string,
+  quantity: number,
+  actionId: string,
+): Promise<"done" | "rejected"> {
+  return postAction(`/api/operations/orders/${encodeURIComponent(orderId)}/returns/requests`, {
+    actionId,
+    orderLineId,
+    quantity,
+  });
+}
+
+export function receiveReturn(orderId: string, returnRequestId: string, actionId: string): Promise<"done" | "rejected"> {
+  return postAction(
+    `/api/operations/orders/${encodeURIComponent(orderId)}/returns/requests/${encodeURIComponent(returnRequestId)}/receipts`,
+    { actionId },
+  );
 }

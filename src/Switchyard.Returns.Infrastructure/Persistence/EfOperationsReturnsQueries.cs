@@ -71,6 +71,17 @@ public sealed class EfOperationsReturnsQueries : IOperationsReturnsQueries
                                 refund.RequestedAtUtc,
                                 refund.UpdatedAtUtc)
                             : null))
+                    .ToArray(),
+                request.Lines
+                    .OrderBy(line => line.OrderLineId)
+                    .Select(line => new OperationsReturnRequestLine(
+                        line.OrderLineId,
+                        line.Quantity,
+                        eligibility.ReturnReceipts
+                            .Where(receipt => receipt.ReturnRequestId == request.ReturnRequestId)
+                            .SelectMany(receipt => receipt.Lines)
+                            .Where(receiptLine => receiptLine.OrderLineId == line.OrderLineId)
+                            .Sum(receiptLine => receiptLine.Quantity)))
                     .ToArray()))
             .ToArray();
 

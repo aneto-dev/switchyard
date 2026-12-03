@@ -182,8 +182,21 @@ public static class OperationsOrderEndpoints
                                                             receipt.Refund.ProviderReference,
                                                             receipt.Refund.RequestedAtUtc,
                                                             receipt.Refund.UpdatedAtUtc)))
-                                                .ToArray()))
-                            .ToArray()));
+                                                .ToArray(),
+                                request.Lines.Select(line => new OperationsReturnRequestLineResponse(
+                                                 line.OrderLineId,
+                                                 line.Quantity,
+                                                 line.ReceivedQuantity))
+                                             .ToArray()))
+                            .ToArray(),
+            returns.Actions.Select(action => new OperationsReturnActionResponse(
+                               action.Kind.ToString(),
+                               action.OrderLineId,
+                               action.ReturnRequestId,
+                               action.Quantity,
+                               action.Enabled,
+                               action.DisabledReason))
+                           .ToArray()));
     }
 
     private static async Task<Results<Ok<OperationsOrderDetailResponse>, NotFound>> GetOrderAsync(
