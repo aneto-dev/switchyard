@@ -13,6 +13,7 @@ using Switchyard.Api.Ordering;
 using Switchyard.Catalogue.Infrastructure.Persistence;
 using Switchyard.Fulfilment.Infrastructure.Persistence;
 using Switchyard.Ordering.Infrastructure.Persistence;
+using Switchyard.Returns.Infrastructure.Persistence;
 using Testcontainers.PostgreSql;
 
 namespace Switchyard.Api.Tests;
@@ -297,6 +298,12 @@ public sealed class CheckoutEndpointTests
             await fulfilment.Database.MigrateAsync(cancellationToken);
         }
 
+        await using (var returns = new ReturnsDbContext(
+                         new DbContextOptionsBuilder<ReturnsDbContext>().UseNpgsql(connectionString).Options))
+        {
+            await returns.Database.MigrateAsync(cancellationToken);
+        }
+
         await using (var access = new AccessDbContext(
                          new DbContextOptionsBuilder<AccessDbContext>().UseNpgsql(connectionString).Options))
         {
@@ -324,6 +331,7 @@ public sealed class CheckoutEndpointTests
                     services.PostConfigure<CatalogueDatabaseOptions>(options => options.ConnectionString = connectionString);
                     services.PostConfigure<AccessDatabaseOptions>(options => options.ConnectionString = connectionString);
                     services.PostConfigure<FulfilmentDatabaseOptions>(options => options.ConnectionString = connectionString);
+                    services.PostConfigure<ReturnsDatabaseOptions>(options => options.ConnectionString = connectionString);
                     configure?.Invoke(services);
                 });
             });

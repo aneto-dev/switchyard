@@ -50,6 +50,7 @@ All notable Switchyard changes will be recorded here.
 - Customer order list and detail scoped to the demo session's own orders, with plain-language status and failure reasons, and My orders pages in customer-web.
 - Operations fulfilment actions: prepare, pack, dispatch (requesting payment capture) and deliver as idempotent intent commands, with disabled-action reasons in the Operations order view.
 - Operations return actions: authorise a return per order line and receive it, which requests the refund, as idempotent intent commands with disabled-action reasons.
+- Customer return requests: owner-only, idempotent and rate-limited, with return and refund status on the customer order page and a Return items page in customer-web. `ConnectionStrings:Returns` is now required at start-up.
 
 ### Fixed
 

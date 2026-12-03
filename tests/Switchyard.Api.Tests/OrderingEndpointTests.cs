@@ -184,6 +184,7 @@ public sealed class OrderingEndpointTests
                     services.PostConfigure<CatalogueDatabaseOptions>(options => options.ConnectionString = unused);
                     services.PostConfigure<AccessDatabaseOptions>(options => options.ConnectionString = unused);
                     services.PostConfigure<FulfilmentDatabaseOptions>(options => options.ConnectionString = unused);
+                    services.PostConfigure<ReturnsDatabaseOptions>(options => options.ConnectionString = unused);
                 });
             });
         using var client = application.CreateClient();
@@ -310,6 +311,8 @@ public sealed class OrderingEndpointTests
                     services.PostConfigure<AccessDatabaseOptions>(
                         options => options.ConnectionString = connectionString);
                     services.PostConfigure<FulfilmentDatabaseOptions>(
+                        options => options.ConnectionString = connectionString);
+                    services.PostConfigure<ReturnsDatabaseOptions>(
                         options => options.ConnectionString = connectionString);
                 });
             });

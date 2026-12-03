@@ -64,6 +64,8 @@ public sealed class CatalogueEndpointTests
                         databaseOptions => databaseOptions.ConnectionString = connectionString);
                     services.PostConfigure<FulfilmentDatabaseOptions>(
                         databaseOptions => databaseOptions.ConnectionString = connectionString);
+                    services.PostConfigure<ReturnsDatabaseOptions>(
+                        databaseOptions => databaseOptions.ConnectionString = connectionString);
                 });
             });
         using var client = application.CreateClient();

@@ -27,6 +27,7 @@ public sealed record CustomerOrder(
     IReadOnlyList<CustomerOrderLine> Lines);
 
 public sealed record CustomerOrderLine(
+    Guid OrderLineId,
     string SkuCode,
     string ProductName,
     int Quantity,

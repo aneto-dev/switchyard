@@ -32,6 +32,7 @@ Implemented so far:
 - owner-only customer order list and detail with plain-language status, and My orders pages in customer-web
 - operations fulfilment actions (prepare, pack, dispatch, deliver) with idempotent action IDs and disabled-action reasons
 - operations return actions (authorise per line, receive with refund request) on the same pattern
+- owner-only customer return requests with plain-language return and refund status, and a Return items page in customer-web
 - idempotent order acceptance backed by PostgreSQL
 - Inventory stock and reservation domain model
 - durable reservation request idempotency
@@ -261,7 +262,17 @@ GET /api/customer/orders/{orderId}
 Authorization: DemoSession <token>
 ```
 
-Customers see only orders their session owns. Ownership is part of the Ordering query itself, so another session's order is indistinguishable from one that does not exist and returns `404` (ADR-0004). The status is deliberately coarse: Processing, Taking a little longer (payment still being confirmed or an operator involved), Confirmed, Shipped, Delivered, or Not completed with a reason (out of stock, payment declined, or payment taking too long). Shipment progress comes from Fulfilment, read only after Ordering has confirmed ownership, so `ConnectionStrings:Fulfilment` is now required. Internal identifiers, provider references and workflow states stay in the Operations view. `apps/customer-web` shows these as **My orders** and an order page, linked from the checkout confirmation, and never starts a session just to show the list.
+Customers see only orders their session owns. Ownership is part of the Ordering query itself, so another session's order is indistinguishable from one that does not exist and returns `404` (ADR-0004). The status is deliberately coarse: Processing, Taking a little longer (payment still being confirmed or an operator involved), Confirmed, Shipped, Delivered, or Not completed with a reason (out of stock, payment declined, or payment taking too long). Shipment progress comes from Fulfilment, read only after Ordering has confirmed ownership, so `ConnectionStrings:Fulfilment` is now required. Returns works the same way: once something is delivered, the order page shows each return as Return requested, Received, Refunded or Refund taking a little longer, with the refund amount, and `ConnectionStrings:Returns` is required too. Internal identifiers, provider references and workflow states stay in the Operations view. `apps/customer-web` shows these as **My orders** and an order page, linked from the checkout confirmation, and never starts a session just to show the list.
+
+Customers request returns themselves:
+
+```text
+POST /api/customer/orders/{orderId}/returns
+Authorization: DemoSession <token>
+{ "requestId": "<new GUID per form>", "lines": [{ "orderLineId": "<order line>", "quantity": 1 }] }
+```
+
+Ownership is checked first, so another session's order is a `404` like any unknown order. Anything delivered and not already returned or on its way back can be returned, and Returns authorises it straight away; asking for more, or before anything is delivered, is a `409`. The request ID becomes the return request ID, so a repeated submit replays instead of asking twice. Requests are rate-limited per session (`RateLimits:ReturnRequestsPerMinute`, default 10). The customer then sends the items back, and an operator records their arrival, which starts the refund. customer-web adds a **Return items** page to delivered orders.
 
 ## Basket and checkout
 
@@ -348,7 +359,7 @@ Authorising takes a quantity for one line, up to what was delivered and is not a
 
 These endpoints have no authentication yet, so the API only maps them in the `Development` environment. Operations roles from ADR-0004 arrive with the v0.9 security milestone.
 
-`apps/operations-web` renders the list at `/orders` and the detail at `/orders/{orderId}`. It calls the API server-side using `SWITCHYARD_API_URL` (default `http://localhost:5000`). The API needs `ConnectionStrings:Ordering` plus `ConnectionStrings:Access`, `ConnectionStrings:Fulfilment` (both required) and `ConnectionStrings:Returns` for the returns endpoint.
+`apps/operations-web` renders the list at `/orders` and the detail at `/orders/{orderId}`. It calls the API server-side using `SWITCHYARD_API_URL` (default `http://localhost:5000`). The API needs `ConnectionStrings:Ordering`, `ConnectionStrings:Access`, `ConnectionStrings:Fulfilment` and `ConnectionStrings:Returns`, all required at start-up.
 ## Verification
 
 Run the repository check with an ephemeral local PostgreSQL dependency:

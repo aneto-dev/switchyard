@@ -72,6 +72,7 @@ public sealed class EfCustomerOrderQueries : ICustomerOrderQueries
         var lines = order.Lines
             .OrderBy(line => line.Position)
             .Select(line => new CustomerOrderLine(
+                line.Id,
                 line.SkuCode,
                 line.ProductName,
                 line.Quantity,
