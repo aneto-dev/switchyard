@@ -9,13 +9,15 @@ import { FulfilmentSection } from "./fulfilment-section";
 import { ReturnsSection } from "./returns-section";
 
 type Params = Promise<{ orderId: string }>;
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 export const metadata: Metadata = { title: "Order" };
 
 const guidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export default async function OrderPage({ params }: { params: Params }) {
+export default async function OrderPage({ params, searchParams }: { params: Params; searchParams: SearchParams }) {
   const { orderId } = await params;
+  const { notice } = await searchParams;
 
   if (!guidPattern.test(orderId)) {
     notFound();
@@ -144,6 +146,12 @@ export default async function OrderPage({ params }: { params: Params }) {
           </table>
         </div>
       </section>
+
+      {notice === "action-rejected" ? (
+        <p role="status" className="rounded-md border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-sm text-amber-100">
+          That action wasn&apos;t applied because the order had already moved on. The page shows its current state.
+        </p>
+      ) : null}
 
       <FulfilmentSection fulfilment={fulfilment} />
 

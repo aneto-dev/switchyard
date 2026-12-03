@@ -48,6 +48,7 @@ All notable Switchyard changes will be recorded here.
 - Demo stock for every catalogue SKU, loaded with the catalogue by a single repeatable seed script.
 - Demo sessions (ADR-0005): hashed 24-hour tokens in a new Access context, checkout requiring a session, orders recording their owner, owner-scoped idempotency and rate limits on session creation and checkout.
 - Customer order list and detail scoped to the demo session's own orders, with plain-language status and failure reasons, and My orders pages in customer-web.
+- Operations fulfilment actions: prepare, pack, dispatch (requesting payment capture) and deliver as idempotent intent commands, with disabled-action reasons in the Operations order view.
 
 ### Fixed
 

@@ -136,7 +136,13 @@ public static class OperationsOrderEndpoints
                                         cancellation.RejectionReason?.ToString(),
                                         cancellation.Quantity,
                                         cancellation.RequestedAtUtc))
-                                    .ToArray()));
+                                    .ToArray(),
+            fulfilment.Actions.Select(action => new OperationsFulfilmentActionResponse(
+                                  action.Kind.ToString(),
+                                  action.ShipmentId,
+                                  action.Enabled,
+                                  action.DisabledReason))
+                              .ToArray()));
     }
 
     // Read from Returns' own tables. 404 means no shipment for the order has been delivered yet.

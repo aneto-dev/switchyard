@@ -8,7 +8,14 @@ public sealed record OperationsFulfilmentResponse(
     OperationsFulfilmentCaptureResponse Capture,
     IReadOnlyList<OperationsFulfilmentLineResponse> Lines,
     IReadOnlyList<OperationsFulfilmentShipmentResponse> Shipments,
-    IReadOnlyList<OperationsFulfilmentCancellationResponse> Cancellations);
+    IReadOnlyList<OperationsFulfilmentCancellationResponse> Cancellations,
+    IReadOnlyList<OperationsFulfilmentActionResponse> Actions);
+
+public sealed record OperationsFulfilmentActionResponse(
+    string Kind,
+    Guid? ShipmentId,
+    bool Enabled,
+    string? DisabledReason);
 
 public sealed record OperationsFulfilmentCaptureResponse(
     string Status,
