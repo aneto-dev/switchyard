@@ -11,10 +11,34 @@ export type CustomerOrderSummary = {
   createdAtUtc: string;
 };
 
+export type CustomerReturnState = "Requested" | "Received" | "Refunded" | "RefundDelayed";
+
+export type CustomerOrderLine = {
+  orderLineId: string;
+  skuCode: string;
+  productName: string;
+  quantity: number;
+  unitPriceAmount: number;
+  lineTotalAmount: number;
+  currency: string;
+  // Delivered, and not already returned or on its way back.
+  returnableQuantity: number;
+};
+
+export type CustomerReturn = {
+  returnRequestId: string;
+  state: CustomerReturnState;
+  itemQuantity: number;
+  refundAmount: number;
+  currency: string;
+  requestedAtUtc: string;
+};
+
 export type CustomerOrder = CustomerOrderSummary & {
   problem: "OutOfStock" | "PaymentDeclined" | "PaymentWindowExpired" | "Unknown" | null;
-  lines: { skuCode: string; productName: string; quantity: number; unitPriceAmount: number; lineTotalAmount: number; currency: string }[];
+  lines: CustomerOrderLine[];
   shipments: { itemQuantity: number; dispatchedAtUtc: string | null; deliveredAtUtc: string | null }[];
+  returns: CustomerReturn[];
 };
 
 export type OrdersResult<T> = { kind: "ok"; value: T } | { kind: "noSession" } | { kind: "notFound" };
@@ -56,6 +80,62 @@ export function listMyOrders(): Promise<OrdersResult<CustomerOrderSummary[]>> {
 export function getMyOrder(orderId: string): Promise<OrdersResult<CustomerOrder>> {
   return getForSession<CustomerOrder>(`/api/customer/orders/${encodeURIComponent(orderId)}`);
 }
+
+export type ReturnRequestResult = "requested" | "rejected" | "noSession" | "notFound";
+
+// Must run inside a server action. The request ID comes from the form, so submitting it twice
+// replays the same request instead of asking twice.
+export async function requestReturn(
+  orderId: string,
+  requestId: string,
+  lines: { orderLineId: string; quantity: number }[],
+): Promise<ReturnRequestResult> {
+  const token = await currentDemoSessionToken();
+
+  if (!token) {
+    return "noSession";
+  }
+
+  const response = await fetch(new URL(`/api/customer/orders/${encodeURIComponent(orderId)}/returns`, apiBaseUrl), {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `DemoSession ${token}` },
+    body: JSON.stringify({ requestId, lines }),
+    cache: "no-store",
+  });
+
+  if (response.ok) {
+    return "requested";
+  }
+
+  if (response.status === 401) {
+    return "noSession";
+  }
+
+  if (response.status === 404) {
+    return "notFound";
+  }
+
+  // 409: the items can no longer be returned. 429: too many requests in a short time.
+  if (response.status === 409 || response.status === 429) {
+    return "rejected";
+  }
+
+  throw new Error(`Requesting a return failed with status ${response.status}.`);
+}
+
+export const returnStateLabels: Record<CustomerReturnState, string> = {
+  Requested: "Return requested",
+  Received: "Received",
+  Refunded: "Refunded",
+  RefundDelayed: "Refund taking a little longer",
+};
+
+export const returnStateExplanations: Record<CustomerReturnState, string> = {
+  Requested: "Send the items back and we'll refund you once they arrive.",
+  Received: "We've received your items and your refund is on its way.",
+  Refunded: "Your refund has been paid.",
+  RefundDelayed: "We're looking into your refund. There's nothing you need to do.",
+};
 
 export const stateLabels: Record<CustomerOrderState, string> = {
   Processing: "Processing",

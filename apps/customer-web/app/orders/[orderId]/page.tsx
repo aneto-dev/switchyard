@@ -2,12 +2,19 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { formatMoney } from "@/lib/format";
-import { getMyOrder, problemExplanations, stateExplanations } from "@/lib/orders-api";
+import {
+  getMyOrder,
+  problemExplanations,
+  returnStateExplanations,
+  returnStateLabels,
+  stateExplanations,
+} from "@/lib/orders-api";
 import { OrderStateBadge } from "../order-state-badge";
 
 export const metadata: Metadata = { title: "Order" };
 
 type Params = Promise<{ orderId: string }>;
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 const guidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
@@ -16,8 +23,9 @@ function formatDate(value: string | null): string {
   return value ? `${dateFormat.format(new Date(value))} UTC` : "—";
 }
 
-export default async function MyOrderPage({ params }: { params: Params }) {
+export default async function MyOrderPage({ params, searchParams }: { params: Params; searchParams: SearchParams }) {
   const { orderId } = await params;
+  const { notice } = await searchParams;
 
   if (!guidPattern.test(orderId)) {
     notFound();
@@ -31,6 +39,7 @@ export default async function MyOrderPage({ params }: { params: Params }) {
   }
 
   const order = result.value;
+  const canReturn = order.lines.some((line) => line.returnableQuantity > 0);
 
   return (
     <div className="max-w-3xl space-y-6">
@@ -45,6 +54,17 @@ export default async function MyOrderPage({ params }: { params: Params }) {
         <p className="mt-2 text-sm text-[var(--muted)]">Placed {formatDate(order.createdAtUtc)}</p>
       </div>
 
+      {notice === "return-requested" ? (
+        <p role="status" className="rounded-md border border-emerald-400/40 bg-emerald-400/10 px-4 py-3 text-sm text-emerald-100">
+          Return requested. Send the items back and we&apos;ll refund you once they arrive.
+        </p>
+      ) : null}
+      {notice === "return-rejected" ? (
+        <p role="alert" className="rounded-md border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-sm text-amber-100">
+          We couldn&apos;t accept that return. The items may already be on their way back. Please check below and try again.
+        </p>
+      ) : null}
+
       <div
         className={`rounded-lg border px-5 py-4 text-sm leading-6 ${
           order.state === "NotCompleted" ? "border-rose-400/40 bg-rose-400/10" : "border-[var(--border)]"
@@ -56,7 +76,7 @@ export default async function MyOrderPage({ params }: { params: Params }) {
 
       <ul className="divide-y divide-[var(--border)] rounded-lg border border-[var(--border)]">
         {order.lines.map((line) => (
-          <li key={line.skuCode} className="flex flex-wrap items-center gap-4 px-4 py-3 text-sm">
+          <li key={line.orderLineId} className="flex flex-wrap items-center gap-4 px-4 py-3 text-sm">
             <span className="flex-1">{line.productName}</span>
             <span className="text-[var(--muted)]">
               {line.quantity} × {formatMoney(line.unitPriceAmount, line.currency)}
@@ -84,6 +104,43 @@ export default async function MyOrderPage({ params }: { params: Params }) {
               </li>
             ))}
           </ul>
+        </section>
+      ) : null}
+
+      {order.returns.length > 0 || canReturn ? (
+        <section className="space-y-2">
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 className="flex-1 text-lg font-semibold">Returns</h2>
+            {canReturn ? (
+              <Link
+                href={`/orders/${order.orderId}/return`}
+                className="rounded-md border border-sky-400/50 bg-sky-400/10 px-3 py-1.5 text-sm font-medium text-sky-100 hover:bg-sky-400/20"
+              >
+                Return items
+              </Link>
+            ) : null}
+          </div>
+          {order.returns.length === 0 ? (
+            <p className="text-sm text-[var(--muted)]">You can return delivered items here.</p>
+          ) : (
+            <ul className="divide-y divide-[var(--border)] rounded-lg border border-[var(--border)] text-sm">
+              {order.returns.map((item) => (
+                <li key={item.returnRequestId} className="space-y-1 px-4 py-3">
+                  <div className="flex flex-wrap gap-x-6 gap-y-1">
+                    <span className="font-medium">{returnStateLabels[item.state]}</span>
+                    <span>
+                      {item.itemQuantity} {item.itemQuantity === 1 ? "item" : "items"}
+                    </span>
+                    {item.refundAmount > 0 ? (
+                      <span className="tabular-nums">Refund {formatMoney(item.refundAmount, item.currency)}</span>
+                    ) : null}
+                    <span className="text-[var(--muted)]">Requested {formatDate(item.requestedAtUtc)}</span>
+                  </div>
+                  <p className="text-[var(--muted)]">{returnStateExplanations[item.state]}</p>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
       ) : null}
     </div>

@@ -125,6 +125,7 @@ public sealed class FulfilmentActionEndpointTests
                     services.PostConfigure<CatalogueDatabaseOptions>(options => options.ConnectionString = connectionString);
                     services.PostConfigure<AccessDatabaseOptions>(options => options.ConnectionString = connectionString);
                     services.PostConfigure<FulfilmentDatabaseOptions>(options => options.ConnectionString = connectionString);
+                    services.PostConfigure<ReturnsDatabaseOptions>(options => options.ConnectionString = connectionString);
                 });
             });
 

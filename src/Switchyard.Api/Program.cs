@@ -112,36 +112,20 @@ builder.Services.AddDbContext<FulfilmentDbContext>((serviceProvider, options) =>
     options.UseNpgsql(databaseOptions.ConnectionString);
 });
 
-// Returns is only read by the development-only operations endpoints, so its connection string
-// is resolved on first use rather than validated at start-up.
-
-builder.Services.AddDbContext<FulfilmentDbContext>((serviceProvider, options) =>
-{
-    var databaseOptions = serviceProvider.GetRequiredService<IOptions<FulfilmentDatabaseOptions>>().Value;
-
-    if (string.IsNullOrWhiteSpace(databaseOptions.ConnectionString))
-    {
-        throw new InvalidOperationException("Connection string 'Fulfilment' is required for operations endpoints.");
-    }
-
-    options.UseNpgsql(databaseOptions.ConnectionString);
-});
-
+// Customer order pages show returns and accept return requests, so Returns is required everywhere too.
 builder.Services.AddOptions<ReturnsDatabaseOptions>()
                 .Configure<IConfiguration>((options, configuration) =>
                 {
                     options.ConnectionString = configuration.GetConnectionString(ReturnsDatabaseOptions.ConnectionStringName)
                                                ?? string.Empty;
-                });
+                })
+                .Validate(options => !string.IsNullOrWhiteSpace(options.ConnectionString),
+                          "Connection string 'Returns' is required.")
+                .ValidateOnStart();
 
 builder.Services.AddDbContext<ReturnsDbContext>((serviceProvider, options) =>
 {
     var databaseOptions = serviceProvider.GetRequiredService<IOptions<ReturnsDatabaseOptions>>().Value;
-
-    if (string.IsNullOrWhiteSpace(databaseOptions.ConnectionString))
-    {
-        throw new InvalidOperationException("Connection string 'Returns' is required for operations endpoints.");
-    }
 
     options.UseNpgsql(databaseOptions.ConnectionString);
 });

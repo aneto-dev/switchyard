@@ -2,14 +2,12 @@ using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Switchyard.Api.Access;
 using Switchyard.Api.Catalogue;
 using Switchyard.Api.Operations;
 using Switchyard.Api.Ordering;
 using Switchyard.IntegrationContracts.Payments;
-using Switchyard.Returns.Infrastructure.Persistence;
 using static Switchyard.Api.Tests.CheckoutEndpointTests;
 
 namespace Switchyard.Api.Tests;
@@ -23,7 +21,6 @@ public sealed class ReturnActionEndpointTests
 
         await using var postgres = await StartSeededPostgresAsync(cancellationToken);
         var connectionString = postgres.GetConnectionString();
-        await MigrateReturnsAsync(connectionString, cancellationToken);
 
         var orderId = Guid.NewGuid();
         var pumpLine = Guid.NewGuid();
@@ -110,7 +107,6 @@ public sealed class ReturnActionEndpointTests
 
         await using var postgres = await StartSeededPostgresAsync(cancellationToken);
         var connectionString = postgres.GetConnectionString();
-        await MigrateReturnsAsync(connectionString, cancellationToken);
 
         var orderId = Guid.NewGuid();
         var lineId = Guid.NewGuid();
@@ -154,14 +150,6 @@ public sealed class ReturnActionEndpointTests
             cancellationToken);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-    }
-
-    private static async Task MigrateReturnsAsync(string connectionString, CancellationToken cancellationToken)
-    {
-        await using var returns = new ReturnsDbContext(
-            new DbContextOptionsBuilder<ReturnsDbContext>().UseNpgsql(connectionString).Options);
-
-        await returns.Database.MigrateAsync(cancellationToken);
     }
 
     private static WebApplicationFactory<Program> CreateDevelopmentApplication(string connectionString) =>
