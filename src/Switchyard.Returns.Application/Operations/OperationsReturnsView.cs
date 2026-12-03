@@ -6,7 +6,10 @@ namespace Switchyard.Returns.Application.Operations;
 public sealed record OperationsReturnsView(
     Guid OrderId,
     IReadOnlyList<OperationsReturnLine> Lines,
-    IReadOnlyList<OperationsReturnRequest> Requests);
+    IReadOnlyList<OperationsReturnRequest> Requests)
+{
+    public IReadOnlyList<OperationsReturnAction> Actions => OperationsReturnActions.Evaluate(this);
+}
 
 // AuthorisedReturnQuantity is authorised but not yet received; received quantity moves to
 // ReturnedQuantity.
@@ -21,7 +24,13 @@ public sealed record OperationsReturnRequest(
     ReturnRequestStatus Status,
     int Quantity,
     DateTimeOffset RequestedAtUtc,
-    IReadOnlyList<OperationsReturnReceipt> Receipts);
+    IReadOnlyList<OperationsReturnReceipt> Receipts,
+    IReadOnlyList<OperationsReturnRequestLine> Lines);
+
+public sealed record OperationsReturnRequestLine(
+    Guid OrderLineId,
+    int Quantity,
+    int ReceivedQuantity);
 
 // Refund is null when the receipt has not been valued for refund yet.
 public sealed record OperationsReturnReceipt(

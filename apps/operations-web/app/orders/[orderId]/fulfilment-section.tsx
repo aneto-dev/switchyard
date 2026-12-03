@@ -2,6 +2,7 @@ import { Field, Identifier } from "@/app/components/detail-fields";
 import { StateBadge } from "@/app/components/state-badge";
 import { formatDateTime, humanise } from "@/lib/format";
 import type { FulfilmentAction, OrderFulfilment } from "@/lib/operations-api";
+import { actionButtonClass } from "./action-styles";
 import { performFulfilmentAction } from "./actions";
 
 function shipmentState(shipment: OrderFulfilment["shipments"][number]): string {
@@ -30,7 +31,7 @@ function ActionButton({ orderId, action }: { orderId: string; action: Fulfilment
       <button
         type="submit"
         disabled={!action.enabled}
-        className="rounded-md border border-sky-400/50 bg-sky-400/10 px-3 py-1.5 text-xs font-medium text-sky-100 hover:bg-sky-400/20 disabled:cursor-not-allowed disabled:border-[var(--border)] disabled:bg-transparent disabled:text-[var(--muted)]"
+        className={actionButtonClass}
       >
         {actionLabels[action.kind]}
       </button>

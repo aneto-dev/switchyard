@@ -31,6 +31,7 @@ Implemented so far:
 - anonymous demo sessions with hashed tokens, owned orders and rate-limited session creation and checkout
 - owner-only customer order list and detail with plain-language status, and My orders pages in customer-web
 - operations fulfilment actions (prepare, pack, dispatch, deliver) with idempotent action IDs and disabled-action reasons
+- operations return actions (authorise per line, receive with refund request) on the same pattern
 - idempotent order acceptance backed by PostgreSQL
 - Inventory stock and reservation domain model
 - durable reservation request idempotency
@@ -333,6 +334,17 @@ POST /api/operations/orders/{orderId}/fulfilment/shipments/{shipmentId}/deliver
 They call the existing Fulfilment handlers: prepare everything still outstanding, pack prepared units into a shipment, dispatch it (the first dispatch requests payment capture in the same transaction) and mark it delivered (which publishes `shipment-delivered` and opens Returns). The action ID becomes the unit or shipment ID, or the events' causation ID, so a repeated click replays instead of acting twice. The fulfilment view returns every action with whether it is allowed now and, if not, why ("Nothing left to prepare.", "Not dispatched yet."), and operations-web shows disabled buttons with those reasons. An action the state has moved past returns `409`. Like the other operations endpoints, these are Development-only until operations sign-in exists.
 
 The returns endpoint follows the same pattern over Returns' own tables: delivered, awaiting-return and returned quantities per line, return requests with their receipts, and the refund status Returns has projected for each receipt. It returns 404 until a shipment for the order has been delivered.
+
+Operators handle returns the same way:
+
+```text
+POST /api/operations/orders/{orderId}/returns/requests
+{ "actionId": "<new GUID>", "orderLineId": "<order line>", "quantity": 1 }
+POST /api/operations/orders/{orderId}/returns/requests/{returnRequestId}/receipts
+{ "actionId": "<new GUID>" }
+```
+
+Authorising takes a quantity for one line, up to what was delivered and is not already returned or awaiting return. Receiving records everything still outstanding on the request; the existing Returns handler values it from Returns' commercial snapshot of the order and requests the refund in the same transaction. The action ID becomes the return request or receipt ID, so a repeated click replays. A receipt is refused with `409` until the commercial snapshot has arrived, so nothing is received without a refund amount.
 
 These endpoints have no authentication yet, so the API only maps them in the `Development` environment. Operations roles from ADR-0004 arrive with the v0.9 security milestone.
 
