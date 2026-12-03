@@ -281,6 +281,17 @@ public sealed class FulfilmentShipmentProgressionTests
             ShipmentDeliveredV1.MessageType,
             events[2].Type);
 
+        // Inventory takes stock off by SKU, so dispatched lines carry it.
+        var dispatched =
+            JsonSerializer.Deserialize<ShipmentDispatchedV1>(
+                events[1].Payload,
+                JsonSerializerOptions.Web);
+
+        Assert.NotNull(dispatched);
+        Assert.Equal(
+            new ShipmentLineV1(lineId, 2, "BIKE-002"),
+            Assert.Single(dispatched.Lines));
+
         var delivered =
             JsonSerializer.Deserialize<ShipmentDeliveredV1>(
                 events[2].Payload,

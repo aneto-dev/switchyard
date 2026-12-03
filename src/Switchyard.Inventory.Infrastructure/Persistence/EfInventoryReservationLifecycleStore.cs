@@ -200,6 +200,134 @@ public sealed class EfInventoryReservationLifecycleStore :
         return result;
     }
 
+    public async Task<bool> RecordDispatchAsync(
+        Guid orderId,
+        Guid shipmentId,
+        IReadOnlyList<DispatchedStockLine> lines,
+        DateTimeOffset dispatchedAtUtc,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+
+        var ownsTransaction = _dbContext.Database.CurrentTransaction is null;
+
+        await using var transaction =
+            ownsTransaction
+                ? await _dbContext.Database.BeginTransactionAsync(cancellationToken)
+                : null;
+
+        var recorded = await _dbContext.StockDispatches
+            .Where(dispatch => dispatch.ShipmentId == shipmentId)
+            .OrderBy(dispatch => dispatch.SkuCode)
+            .ToListAsync(cancellationToken);
+
+        if (recorded.Count > 0)
+        {
+            var matches = recorded.Count == lines.Count &&
+                          recorded.Zip(lines).All(pair =>
+                              pair.First.OrderId == orderId &&
+                              string.Equals(pair.First.SkuCode, pair.Second.SkuCode, StringComparison.Ordinal) &&
+                              pair.First.Quantity == pair.Second.Quantity);
+
+            if (!matches)
+            {
+                throw new InventoryDispatchMismatchException(
+                    $"Shipment '{shipmentId}' was already recorded with different lines.");
+            }
+
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync(cancellationToken);
+            }
+
+            return false;
+        }
+
+        foreach (var line in lines)
+        {
+            // Locks the order's live reservations for the SKU so a release or expiry cannot interleave.
+            var reservations = await _dbContext.ReservationRequests
+                .FromSqlInterpolated(
+                    $"""
+                    SELECT *
+                    FROM inventory.reservation_requests
+                    WHERE order_id = {orderId}
+                      AND sku_code = {line.SkuCode}
+                      AND outcome = 0
+                      AND released_at_utc IS NULL
+                      AND expired_at_utc IS NULL
+                      AND dispatched_quantity < quantity
+                    ORDER BY requested_at_utc, request_id
+                    FOR UPDATE
+                    """)
+                .ToListAsync(cancellationToken);
+
+            var held = reservations.Sum(reservation => reservation.Quantity - reservation.DispatchedQuantity);
+
+            if (held < line.Quantity)
+            {
+                throw new InventoryDispatchMismatchException(
+                    $"Shipment '{shipmentId}' dispatched {line.Quantity} of '{line.SkuCode}' for order '{orderId}', " +
+                    $"but Inventory holds {held}.");
+            }
+
+            var remaining = line.Quantity;
+
+            foreach (var reservation in reservations)
+            {
+                var take = Math.Min(remaining, reservation.Quantity - reservation.DispatchedQuantity);
+
+                if (take == 0)
+                {
+                    break;
+                }
+
+                reservation.DispatchedQuantity += take;
+
+                // The commit message may still be on its way; shipping the stock settles it.
+                reservation.CommittedAtUtc ??= dispatchedAtUtc > reservation.RequestedAtUtc
+                    ? dispatchedAtUtc
+                    : reservation.RequestedAtUtc;
+
+                remaining -= take;
+            }
+
+            var affectedRows = await _dbContext.Database.ExecuteSqlInterpolatedAsync(
+                $"""
+                UPDATE inventory.stock_items
+                SET on_hand_quantity = on_hand_quantity - {line.Quantity},
+                    reserved_quantity = reserved_quantity - {line.Quantity}
+                WHERE sku_code = {line.SkuCode}
+                  AND reserved_quantity >= {line.Quantity};
+                """,
+                cancellationToken);
+
+            if (affectedRows != 1)
+            {
+                throw new InvalidOperationException(
+                    $"Unable to take dispatched stock of '{line.SkuCode}' for shipment '{shipmentId}'.");
+            }
+
+            _dbContext.StockDispatches.Add(new StockDispatchRecord
+            {
+                ShipmentId = shipmentId,
+                SkuCode = line.SkuCode,
+                OrderId = orderId,
+                Quantity = line.Quantity,
+                DispatchedAtUtc = dispatchedAtUtc
+            });
+        }
+
+        await _dbContext.SaveChangesAsync(cancellationToken);
+
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
+
+        return true;
+    }
+
     public async Task<int> ExpireAsync(
         DateTimeOffset expiredAtUtc,
         int batchSize,
@@ -250,13 +378,21 @@ public sealed class EfInventoryReservationLifecycleStore :
         ReservationRequestRecord reservation,
         CancellationToken cancellationToken)
     {
+        // Stock that already shipped has left the warehouse; only what is still held goes back.
+        var heldQuantity = reservation.Quantity - reservation.DispatchedQuantity;
+
+        if (heldQuantity == 0)
+        {
+            return;
+        }
+
         var affectedRows =
             await _dbContext.Database.ExecuteSqlInterpolatedAsync(
                 $"""
                 UPDATE inventory.stock_items
-                SET reserved_quantity = reserved_quantity - {reservation.Quantity}
+                SET reserved_quantity = reserved_quantity - {heldQuantity}
                 WHERE sku_code = {reservation.SkuCode}
-                  AND reserved_quantity >= {reservation.Quantity};
+                  AND reserved_quantity >= {heldQuantity};
                 """,
                 cancellationToken);
 

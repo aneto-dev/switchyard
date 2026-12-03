@@ -17,4 +17,5 @@ internal sealed class ReservationRequestRecord
     public StockReservationReleaseReason? ReleaseReason { get; set; }
     public DateTimeOffset? ExpiredAtUtc { get; set; }
     public DateTimeOffset? CommittedAtUtc { get; set; }
+    public int DispatchedQuantity { get; set; }
 }

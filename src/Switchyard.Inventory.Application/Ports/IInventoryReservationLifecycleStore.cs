@@ -22,6 +22,15 @@ public interface IInventoryReservationLifecycleStore
         DateTimeOffset committedAtUtc,
         CancellationToken cancellationToken);
 
+    // Takes dispatched stock off on-hand and reserved quantities and records it against the order's
+    // live reservations, oldest first. Returns false when this shipment was already recorded.
+    Task<bool> RecordDispatchAsync(
+        Guid orderId,
+        Guid shipmentId,
+        IReadOnlyList<DispatchedStockLine> lines,
+        DateTimeOffset dispatchedAtUtc,
+        CancellationToken cancellationToken);
+
     Task<int> ExpireAsync(
         DateTimeOffset expiredAtUtc,
         int batchSize,
