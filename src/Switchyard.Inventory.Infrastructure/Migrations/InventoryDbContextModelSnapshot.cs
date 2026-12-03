@@ -182,6 +182,12 @@ namespace Switchyard.Inventory.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("committed_at_utc");
 
+                    b.Property<int>("DispatchedQuantity")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("dispatched_quantity");
+
                     b.Property<DateTimeOffset?>("ExpiredAtUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("expired_at_utc");
@@ -237,6 +243,8 @@ namespace Switchyard.Inventory.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("ck_inventory_reservation_commit_shape", "committed_at_utc IS NULL OR (outcome = 0 AND expired_at_utc IS NULL AND committed_at_utc >= requested_at_utc)");
 
+                            t.HasCheckConstraint("ck_inventory_reservation_dispatched_quantity", "dispatched_quantity >= 0 AND dispatched_quantity <= quantity AND (dispatched_quantity = 0 OR committed_at_utc IS NOT NULL)");
+
                             t.HasCheckConstraint("ck_inventory_reservation_expiry_time", "expired_at_utc IS NULL OR expired_at_utc >= requested_at_utc");
 
                             t.HasCheckConstraint("ck_inventory_reservation_outcome", "outcome IN (0, 1)");
@@ -250,6 +258,42 @@ namespace Switchyard.Inventory.Infrastructure.Migrations
                             t.HasCheckConstraint("ck_inventory_reservation_shape", "(outcome = 0 AND reservation_id IS NOT NULL AND expires_at_utc IS NOT NULL AND ((released_at_utc IS NULL AND release_reason IS NULL AND expired_at_utc IS NULL) OR (released_at_utc IS NOT NULL AND release_reason IS NOT NULL AND expired_at_utc IS NULL) OR (released_at_utc IS NULL AND release_reason IS NULL AND expired_at_utc IS NOT NULL))) OR (outcome = 1 AND reservation_id IS NULL AND expires_at_utc IS NULL AND released_at_utc IS NULL AND release_reason IS NULL AND expired_at_utc IS NULL)");
 
                             t.HasCheckConstraint("ck_inventory_reservation_sku_not_blank", "btrim(sku_code) <> ''");
+                        });
+                });
+
+            modelBuilder.Entity("Switchyard.Inventory.Infrastructure.Persistence.StockDispatchRecord", b =>
+                {
+                    b.Property<Guid>("ShipmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("shipment_id");
+
+                    b.Property<string>("SkuCode")
+                        .HasColumnType("text")
+                        .HasColumnName("sku_code");
+
+                    b.Property<DateTimeOffset>("DispatchedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("dispatched_at_utc");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("order_id");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("integer")
+                        .HasColumnName("quantity");
+
+                    b.HasKey("ShipmentId", "SkuCode")
+                        .HasName("pk_inventory_stock_dispatches");
+
+                    b.HasIndex("OrderId")
+                        .HasDatabaseName("ix_inventory_stock_dispatches_order");
+
+                    b.ToTable("stock_dispatches", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("ck_inventory_stock_dispatch_quantity", "quantity > 0");
+
+                            t.HasCheckConstraint("ck_inventory_stock_dispatch_sku_not_blank", "btrim(sku_code) <> ''");
                         });
                 });
 

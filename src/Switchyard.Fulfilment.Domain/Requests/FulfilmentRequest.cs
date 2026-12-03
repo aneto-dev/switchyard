@@ -787,6 +787,7 @@ public sealed class FulfilmentRequest
                 group =>
                     new FulfilmentShipmentLine(
                         group.Key,
+                        _lines.Single(line => line.OrderLineId == group.Key).SkuCode,
                         group.Sum(line => line.Quantity)))
             .OrderBy(line => line.OrderLineId)
             .ToArray();
@@ -1436,6 +1437,7 @@ public sealed class FulfilmentShipment
 
 public sealed record FulfilmentShipmentLine(
     Guid OrderLineId,
+    string SkuCode,
     int Quantity);
 
 public sealed record FulfilmentDispatchDecision(

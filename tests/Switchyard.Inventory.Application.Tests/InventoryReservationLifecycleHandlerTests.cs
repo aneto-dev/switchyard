@@ -187,6 +187,43 @@ public sealed class InventoryReservationLifecycleHandlerTests
             store.TransitionedAtUtc);
     }
 
+    [Fact]
+    public async Task DispatchCombinesOrderLinesThatShareASku()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var store = new RecordingLifecycleStore();
+        var dispatchedAt = new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
+
+        var result = await new RecordShipmentDispatchHandler(store).HandleAsync(
+            new RecordShipmentDispatchCommand(
+                Guid.NewGuid(),
+                Guid.NewGuid(),
+                [new DispatchedStockLine("PUMP", 1), new DispatchedStockLine("LIGHT", 2), new DispatchedStockLine(" PUMP ", 3)],
+                dispatchedAt),
+            cancellationToken);
+
+        Assert.False(result.Replayed);
+        Assert.Equal([new DispatchedStockLine("LIGHT", 2), new DispatchedStockLine("PUMP", 4)], store.DispatchedLines);
+        Assert.Equal(dispatchedAt, store.TransitionedAtUtc);
+    }
+
+    [Fact]
+    public async Task DispatchRejectsLinesWithoutStock()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var handler = new RecordShipmentDispatchHandler(new RecordingLifecycleStore());
+        var now = new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => handler.HandleAsync(
+            new RecordShipmentDispatchCommand(Guid.NewGuid(), Guid.NewGuid(), [], now), cancellationToken));
+        await Assert.ThrowsAsync<ArgumentException>(() => handler.HandleAsync(
+            new RecordShipmentDispatchCommand(Guid.NewGuid(), Guid.NewGuid(), [new DispatchedStockLine("PUMP", 0)], now),
+            cancellationToken));
+        await Assert.ThrowsAsync<ArgumentException>(() => handler.HandleAsync(
+            new RecordShipmentDispatchCommand(Guid.NewGuid(), Guid.NewGuid(), [new DispatchedStockLine(" ", 1)], now),
+            cancellationToken));
+    }
+
     private sealed class RecordingLifecycleStore :
         IInventoryReservationLifecycleStore
     {
@@ -240,6 +277,24 @@ public sealed class InventoryReservationLifecycleHandlerTests
                         ReleaseInventoryOutcome.AlreadyExpired
                             ? releasedAtUtc
                             : null));
+        }
+
+        public IReadOnlyList<DispatchedStockLine>? DispatchedLines { get; private set; }
+
+        public Task<bool> RecordDispatchAsync(
+            Guid orderId,
+            Guid shipmentId,
+            IReadOnlyList<DispatchedStockLine> lines,
+            DateTimeOffset dispatchedAtUtc,
+            CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            OrderId = orderId;
+            DispatchedLines = lines;
+            TransitionedAtUtc = dispatchedAtUtc;
+
+            return Task.FromResult(true);
         }
 
         public Task<CommitInventoryReservationResult> CommitAsync(
