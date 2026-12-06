@@ -66,7 +66,8 @@ public sealed class CreateShipmentHandler
                                line =>
                                    new ShipmentLineV1(
                                        line.OrderLineId,
-                                       line.Quantity))
+                                       line.Quantity,
+                                       line.SkuCode))
                            .ToArray(),
                     command.CreatedAtUtc);
 

@@ -51,6 +51,7 @@ All notable Switchyard changes will be recorded here.
 - Operations fulfilment actions: prepare, pack, dispatch (requesting payment capture) and deliver as idempotent intent commands, with disabled-action reasons in the Operations order view.
 - Operations return actions: authorise a return per order line and receive it, which requests the refund, as idempotent intent commands with disabled-action reasons.
 - Customer return requests: owner-only, idempotent and rate-limited, with return and refund status on the customer order page and a Return items page in customer-web. `ConnectionStrings:Returns` is now required at start-up.
+- Dispatched stock leaves Inventory: shipment-dispatched lines carry the SKU, and Inventory takes the shipped quantity off on-hand and reserved stock once per shipment and SKU, returning only unshipped stock on release.
 
 ### Fixed
 

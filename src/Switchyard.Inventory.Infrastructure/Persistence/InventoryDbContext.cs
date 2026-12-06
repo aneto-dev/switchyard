@@ -13,6 +13,7 @@ public sealed class InventoryDbContext : DbContext
 
     internal DbSet<StockItemRecord> StockItems => Set<StockItemRecord>();
     internal DbSet<ReservationRequestRecord> ReservationRequests => Set<ReservationRequestRecord>();
+    internal DbSet<StockDispatchRecord> StockDispatches => Set<StockDispatchRecord>();
     internal DbSet<InventoryOutboxMessageRecord> OutboxMessages =>
         Set<InventoryOutboxMessageRecord>();
     internal DbSet<InventoryInboxMessageRecord> InboxMessages =>
@@ -73,6 +74,11 @@ public sealed class InventoryDbContext : DbContext
                     "ck_inventory_reservation_commit_shape",
                     "committed_at_utc IS NULL OR " +
                     "(outcome = 0 AND expired_at_utc IS NULL AND committed_at_utc >= requested_at_utc)");
+                // Dispatching commits a reservation, so only committed reservations have shipped stock.
+                table.HasCheckConstraint(
+                    "ck_inventory_reservation_dispatched_quantity",
+                    "dispatched_quantity >= 0 AND dispatched_quantity <= quantity AND " +
+                    "(dispatched_quantity = 0 OR committed_at_utc IS NOT NULL)");
             });
         request.HasKey(record => record.RequestId).HasName("pk_inventory_reservation_requests");
         request.Property(record => record.RequestId).HasColumnName("request_id");
@@ -87,6 +93,7 @@ public sealed class InventoryDbContext : DbContext
         request.Property(record => record.ReleaseReason).HasColumnName("release_reason").HasConversion<int?>();
         request.Property(record => record.ExpiredAtUtc).HasColumnName("expired_at_utc");
         request.Property(record => record.CommittedAtUtc).HasColumnName("committed_at_utc");
+        request.Property(record => record.DispatchedQuantity).HasColumnName("dispatched_quantity").HasDefaultValue(0);
         request.HasIndex(record => record.ReservationId).IsUnique().HasDatabaseName("ux_inventory_reservation_id");
         request.HasIndex(record => new
         {
@@ -96,6 +103,23 @@ public sealed class InventoryDbContext : DbContext
             record.ExpiresAtUtc
         })
                .HasDatabaseName("ix_inventory_active_reservation_expiry");
+
+        var dispatch = modelBuilder.Entity<StockDispatchRecord>();
+        dispatch.ToTable(
+            "stock_dispatches",
+            "inventory",
+            table =>
+            {
+                table.HasCheckConstraint("ck_inventory_stock_dispatch_quantity", "quantity > 0");
+                table.HasCheckConstraint("ck_inventory_stock_dispatch_sku_not_blank", "btrim(sku_code) <> ''");
+            });
+        dispatch.HasKey(record => new { record.ShipmentId, record.SkuCode }).HasName("pk_inventory_stock_dispatches");
+        dispatch.Property(record => record.ShipmentId).HasColumnName("shipment_id");
+        dispatch.Property(record => record.SkuCode).HasColumnName("sku_code");
+        dispatch.Property(record => record.OrderId).HasColumnName("order_id");
+        dispatch.Property(record => record.Quantity).HasColumnName("quantity");
+        dispatch.Property(record => record.DispatchedAtUtc).HasColumnName("dispatched_at_utc");
+        dispatch.HasIndex(record => record.OrderId).HasDatabaseName("ix_inventory_stock_dispatches_order");
 
         var outbox = modelBuilder.Entity<InventoryOutboxMessageRecord>();
         outbox.ToTable(
