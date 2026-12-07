@@ -30,6 +30,13 @@ public sealed class CustomerOrderStatusTests
         Assert.Equal(CustomerOrderState.Delivered, Describe(OrderStatus.Confirmed, shipments: [Delivered, Delivered]).State);
     }
 
+    [Fact]
+    public void CancelledOrdersAreCancelled()
+    {
+        Assert.Equal(CustomerOrderState.Cancelled, Describe(OrderStatus.Cancelled, OrderPlacementState.Cancelled).State);
+        Assert.Null(Describe(OrderStatus.Cancelled, OrderPlacementState.Cancelled).Problem);
+    }
+
     [Theory]
     [InlineData(true, null, CustomerOrderProblem.OutOfStock)]
     [InlineData(true, "Declined", CustomerOrderProblem.OutOfStock)]
