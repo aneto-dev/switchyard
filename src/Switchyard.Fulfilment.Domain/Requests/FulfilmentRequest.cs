@@ -1282,12 +1282,14 @@ public sealed class FulfilmentCancellation
 
     public FulfilmentCancellationRejectionReason? RejectionReason { get; }
 
+    // Line order is not part of the request: storage returns lines sorted by ID, callers by position.
     internal bool MatchesRequest(
         FulfilmentCancellation other) =>
         RequestedAtUtc ==
             other.RequestedAtUtc &&
-        Lines.SequenceEqual(
-            other.Lines);
+        Lines.OrderBy(line => line.OrderLineId)
+            .SequenceEqual(
+                other.Lines.OrderBy(line => line.OrderLineId));
 }
 
 public sealed record FulfilmentCancellationLine

@@ -24,7 +24,12 @@ public sealed class OrderFulfilmentCancellationTests
         await ApplyMigrationsAsync(connectionString, cancellationToken);
 
         var orderId = Guid.NewGuid();
-        var lineIds = new[] { Guid.NewGuid(), Guid.NewGuid() };
+        // Listed in the reverse of ID order, so the replay below only matches if line order is ignored.
+        var lineIds = new[]
+        {
+            Guid.Parse("ffffffff-0000-0000-0000-000000000001"),
+            Guid.Parse("00000000-0000-0000-0000-000000000002")
+        };
         await CreateRequestAsync(connectionString, orderId, lineIds, cancellationToken);
 
         var cancellationId = Guid.NewGuid();
