@@ -1,6 +1,6 @@
 import { currentDemoSessionToken } from "./demo-session";
 
-export type CustomerOrderState = "Processing" | "Delayed" | "Confirmed" | "Shipped" | "Delivered" | "NotCompleted";
+export type CustomerOrderState = "Processing" | "Delayed" | "Confirmed" | "Shipped" | "Delivered" | "NotCompleted" | "Cancelled";
 
 export type CustomerOrderSummary = {
   orderId: string;
@@ -39,6 +39,8 @@ export type CustomerOrder = CustomerOrderSummary & {
   lines: CustomerOrderLine[];
   shipments: { itemQuantity: number; dispatchedAtUtc: string | null; deliveredAtUtc: string | null }[];
   returns: CustomerReturn[];
+  // Confirmed, and nothing has been prepared yet.
+  canCancel: boolean;
 };
 
 export type OrdersResult<T> = { kind: "ok"; value: T } | { kind: "noSession" } | { kind: "notFound" };
@@ -123,6 +125,44 @@ export async function requestReturn(
   throw new Error(`Requesting a return failed with status ${response.status}.`);
 }
 
+export type CancellationResult = "cancelled" | "rejected" | "noSession" | "notFound";
+
+// Must run inside a server action. Like a return, the request ID comes from the form, so submitting
+// it twice cancels only once.
+export async function cancelOrder(orderId: string, requestId: string): Promise<CancellationResult> {
+  const token = await currentDemoSessionToken();
+
+  if (!token) {
+    return "noSession";
+  }
+
+  const response = await fetch(new URL(`/api/customer/orders/${encodeURIComponent(orderId)}/cancellation`, apiBaseUrl), {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `DemoSession ${token}` },
+    body: JSON.stringify({ requestId }),
+    cache: "no-store",
+  });
+
+  if (response.ok) {
+    return "cancelled";
+  }
+
+  if (response.status === 401) {
+    return "noSession";
+  }
+
+  if (response.status === 404) {
+    return "notFound";
+  }
+
+  // 409: preparation has started or the order is no longer cancellable. 429: too many requests.
+  if (response.status === 409 || response.status === 429) {
+    return "rejected";
+  }
+
+  throw new Error(`Cancelling the order failed with status ${response.status}.`);
+}
+
 export const returnStateLabels: Record<CustomerReturnState, string> = {
   Requested: "Return requested",
   Received: "Received",
@@ -144,6 +184,7 @@ export const stateLabels: Record<CustomerOrderState, string> = {
   Shipped: "Shipped",
   Delivered: "Delivered",
   NotCompleted: "Not completed",
+  Cancelled: "Cancelled",
 };
 
 export const stateExplanations: Record<CustomerOrderState, string> = {
@@ -153,6 +194,7 @@ export const stateExplanations: Record<CustomerOrderState, string> = {
   Shipped: "Your order is on its way.",
   Delivered: "Your order has been delivered.",
   NotCompleted: "We couldn't complete this order and you haven't been charged.",
+  Cancelled: "You cancelled this order and you haven't been charged.",
 };
 
 export const problemExplanations: Record<NonNullable<CustomerOrder["problem"]>, string> = {

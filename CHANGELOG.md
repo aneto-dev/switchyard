@@ -53,6 +53,7 @@ All notable Switchyard changes will be recorded here.
 - Customer return requests: owner-only, idempotent and rate-limited, with return and refund status on the customer order page and a Return items page in customer-web. `ConnectionStrings:Returns` is now required at start-up.
 - Dispatched stock leaves Inventory: shipment-dispatched lines carry the SKU, and Inventory takes the shipped quantity off on-hand and reserved stock once per shipment and SKU, returning only unshipped stock on release.
 - Whole-order cancellation workflow: Fulfilment cancels an order before anything is prepared and publishes `fulfilment.event.order-cancelled.v1`; Ordering then marks the order Cancelled, releases its reservations with reason Cancellation and sends `payments.command.void.v1`, which Payments executes and reconciles like a capture.
+- Customer order cancellation: owner-only, idempotent and rate-limited, with a Cancelled status and a Cancel order button on the customer order page while nothing has been prepared.
 
 ### Fixed
 
