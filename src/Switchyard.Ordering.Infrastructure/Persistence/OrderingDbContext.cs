@@ -37,7 +37,7 @@ public sealed class OrderingDbContext : DbContext
             table =>
             {
                 table.HasCheckConstraint("ck_orders_order_number_not_blank", "btrim(order_number) <> ''");
-                table.HasCheckConstraint("ck_orders_status", "status IN (0, 1, 2)");
+                table.HasCheckConstraint("ck_orders_status", "status IN (0, 1, 2, 3)");
                 table.HasCheckConstraint(
                     "ck_orders_owner_reference",
                     "owner_reference IS NULL OR owner_reference ~ '^[a-z]+:[^[:space:]]+$'");
@@ -131,7 +131,7 @@ public sealed class OrderingDbContext : DbContext
             {
                 table.HasCheckConstraint(
                     "ck_order_placement_process_state",
-                    "state BETWEEN 0 AND 8");
+                    "state BETWEEN 0 AND 9");
                 table.HasCheckConstraint(
                     "ck_order_placement_process_times",
                     "updated_at_utc >= started_at_utc");

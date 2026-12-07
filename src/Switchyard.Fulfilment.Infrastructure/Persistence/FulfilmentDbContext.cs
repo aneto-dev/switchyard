@@ -58,7 +58,7 @@ public sealed class FulfilmentDbContext : DbContext
                     "btrim(order_number) <> ''");
                 table.HasCheckConstraint(
                     "ck_fulfilment_request_status",
-                    "status BETWEEN 0 AND 2");
+                    "status BETWEEN 0 AND 3");
                 table.HasCheckConstraint(
                     "ck_fulfilment_capture_status",
                     "payment_capture_status BETWEEN 0 AND 4");

@@ -9,4 +9,5 @@ public sealed record ReleaseInventoryReservationV1(
     public const string MessageType = "inventory.command.release.v1";
 
     public const string CompensationReason = "Compensation";
+    public const string CancellationReason = "Cancellation";
 }

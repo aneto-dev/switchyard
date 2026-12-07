@@ -10,5 +10,6 @@ public enum OrderPlacementState
     Confirmed = 5,
     CompensatingInventory = 6,
     Failed = 7,
-    NeedsAttention = 8
+    NeedsAttention = 8,
+    Cancelled = 9
 }

@@ -68,7 +68,7 @@ public sealed class ReleaseInventoryInboundMessageRoute :
                         command.RequestId,
                         command.OrderId,
                         command.ReservationId,
-                        StockReservationReleaseReason.Compensation),
+                        ToReleaseReason(command.Reason)),
                     cancellationToken);
         }
         catch (InventoryReservationReleaseConflictException exception)
@@ -138,10 +138,14 @@ public sealed class ReleaseInventoryInboundMessageRoute :
         if (command.RequestId == Guid.Empty ||
             command.OrderId == Guid.Empty ||
             command.ReservationId == Guid.Empty ||
-            !string.Equals(
-                command.Reason,
-                ReleaseInventoryReservationV1.CompensationReason,
-                StringComparison.Ordinal))
+            (!string.Equals(
+                 command.Reason,
+                 ReleaseInventoryReservationV1.CompensationReason,
+                 StringComparison.Ordinal) &&
+             !string.Equals(
+                 command.Reason,
+                 ReleaseInventoryReservationV1.CancellationReason,
+                 StringComparison.Ordinal)))
         {
             throw new NonRetryableIntegrationMessageException(
                 "Release inventory command contains invalid required fields.");
@@ -152,6 +156,17 @@ public sealed class ReleaseInventoryInboundMessageRoute :
             throw new NonRetryableIntegrationMessageException(
                 "Release inventory correlation ID must match the order ID.");
         }
+    }
+
+    private static StockReservationReleaseReason ToReleaseReason(
+        string reason)
+    {
+        return string.Equals(
+            reason,
+            ReleaseInventoryReservationV1.CancellationReason,
+            StringComparison.Ordinal)
+            ? StockReservationReleaseReason.Cancellation
+            : StockReservationReleaseReason.Compensation;
     }
 
     private static string ToContractReason(

@@ -729,7 +729,8 @@ public sealed class OrderPlacementProcess
             OrderPlacementState.AwaitingPayment or
             OrderPlacementState.PaymentIndeterminate or
             OrderPlacementState.Confirming or
-            OrderPlacementState.Confirmed &&
+            OrderPlacementState.Confirmed or
+            OrderPlacementState.Cancelled &&
             paymentAuthorisationRequestId is null)
         {
             throw new ArgumentException(
@@ -808,7 +809,9 @@ public sealed class OrderPlacementProcess
             return OrderPlacementInventoryTransition.None;
         }
 
-        if (State != OrderPlacementState.CompensatingInventory)
+        if (State is not (
+            OrderPlacementState.CompensatingInventory or
+            OrderPlacementState.Cancelled))
         {
             throw new OrderPlacementInventoryOutcomeException(
                 $"Inventory compensation outcome cannot advance process state '{State}'.");
@@ -827,7 +830,9 @@ public sealed class OrderPlacementProcess
                 completedState,
                 reservationId);
 
+        // A cancelled order stays cancelled while its stock comes back; only placement can fail.
         var failPlacement =
+            State == OrderPlacementState.CompensatingInventory &&
             _lines.All(
                 candidate =>
                     candidate.State is
@@ -849,6 +854,62 @@ public sealed class OrderPlacementProcess
             AuthorisePayment: false,
             FailPlacement: failPlacement,
             Array.Empty<OrderPlacementRelease>());
+    }
+
+    // Fulfilment accepted a whole-order cancellation, so every reservation held for the order
+    // goes back to stock. Replays return no releases.
+    public IReadOnlyList<OrderPlacementRelease> BeginCancellation(
+        DateTimeOffset updatedAtUtc)
+    {
+        if (State == OrderPlacementState.Cancelled)
+        {
+            return Array.Empty<OrderPlacementRelease>();
+        }
+
+        if (State != OrderPlacementState.Confirmed)
+        {
+            throw new OrderCancellationException(
+                $"Order placement in state '{State}' cannot be cancelled.");
+        }
+
+        if (_lines.Any(line => line.State != OrderPlacementLineState.Reserved))
+        {
+            throw new OrderCancellationException(
+                "Every line of a confirmed order must still hold its reservation to be cancelled.");
+        }
+
+        var releases =
+            new List<OrderPlacementRelease>();
+
+        for (var lineIndex = 0; lineIndex < _lines.Length; lineIndex++)
+        {
+            var line =
+                _lines[lineIndex];
+
+            var reservationId =
+                line.ReservationId ??
+                throw new OrderPlacementInventoryOutcomeException(
+                    "A reserved placement line is missing its reservation ID.");
+
+            _lines[lineIndex] =
+                RehydrateLine(
+                    line,
+                    OrderPlacementLineState.AwaitingRelease,
+                    reservationId);
+
+            releases.Add(
+                new OrderPlacementRelease(
+                    line.ReservationRequestId,
+                    reservationId));
+        }
+
+        State =
+            OrderPlacementState.Cancelled;
+
+        Touch(
+            updatedAtUtc);
+
+        return releases.AsReadOnly();
     }
 
     private OrderPlacementInventoryTransition BeginInventoryCompensation(

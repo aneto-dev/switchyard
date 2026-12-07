@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using Switchyard.IntegrationContracts.Fulfilment;
 using Switchyard.IntegrationContracts.Inventory;
 using Switchyard.IntegrationContracts.Ordering;
 using Switchyard.IntegrationContracts.Payments;
@@ -1058,6 +1059,142 @@ public sealed class OrderPlacementPaymentOutcomeTests
         Assert.Equal(now.AddSeconds(25), authorisation.OutcomeAtUtc);
     }
 
+    [Fact]
+    public async Task FulfilmentCancellationCancelsOrderReleasesStockAndVoidsPaymentOnce()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var postgres = await StartPostgresAsync(cancellationToken);
+        var connectionString = postgres.GetConnectionString();
+        await ApplyMigrationsAsync(connectionString, cancellationToken);
+
+        var now = new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.Zero);
+        var setup = await CreateAwaitingPaymentOrderAsync(connectionString, now, "order-cancellation", cancellationToken);
+        var consumer = CreateConsumer(connectionString, now.AddMinutes(5));
+
+        await consumer.ConsumeAsync(CreateAuthorisedEnvelope(setup, now.AddSeconds(15)), cancellationToken);
+
+        var cancellationId = Guid.NewGuid();
+        var cancelled = CreateCancelledEnvelope(setup.OrderId, cancellationId, now.AddMinutes(4));
+
+        await consumer.ConsumeAsync(cancelled, cancellationToken);
+        await consumer.ConsumeAsync(cancelled, cancellationToken);
+        // A second publication of the same decision under a new message ID changes nothing either.
+        await consumer.ConsumeAsync(
+            CreateCancelledEnvelope(setup.OrderId, cancellationId, now.AddMinutes(4)), cancellationToken);
+
+        var order = await ReadOrderAsync(connectionString, setup.OrderId, cancellationToken);
+        var process = await ReadProcessAsync(connectionString, setup.OrderId, cancellationToken);
+
+        Assert.Equal(OrderStatus.Cancelled, order.Status);
+        Assert.Equal(OrderPlacementState.Cancelled, process.State);
+        Assert.All(process.Lines, line => Assert.Equal(OrderPlacementLineState.AwaitingRelease, line.State));
+
+        var releases = await ReadReleaseCommandsAsync(connectionString, setup.OrderId, cancellationToken);
+        Assert.Equal(setup.Reservations.Count, releases.Count);
+        Assert.All(releases, release => Assert.Equal(ReleaseInventoryReservationV1.CancellationReason, release.Reason));
+        Assert.Equal(
+            setup.Reservations.Select(reservation => reservation.ReservationId).Order(),
+            releases.Select(release => release.ReservationId).Order());
+
+        var voidCommand = Assert.Single(await ReadVoidCommandsAsync(connectionString, setup.OrderId, cancellationToken));
+        Assert.Equal(cancellationId, voidCommand.RequestId);
+        Assert.Equal(setup.PaymentId, voidCommand.PaymentId);
+
+        foreach (var reservation in setup.Reservations)
+        {
+            await consumer.ConsumeAsync(
+                new IntegrationMessageEnvelope(
+                    Guid.NewGuid(),
+                    InventoryReleasedV1.MessageType,
+                    JsonSerializer.Serialize(
+                        new InventoryReleasedV1(
+                            reservation.Command.RequestId,
+                            setup.OrderId,
+                            reservation.ReservationId,
+                            InventoryReleasedV1.CancellationReason,
+                            now.AddMinutes(4)),
+                        JsonSerializerOptions.Web),
+                    now.AddMinutes(4),
+                    setup.OrderId,
+                    Guid.NewGuid()),
+                cancellationToken);
+        }
+
+        process = await ReadProcessAsync(connectionString, setup.OrderId, cancellationToken);
+        order = await ReadOrderAsync(connectionString, setup.OrderId, cancellationToken);
+
+        Assert.Equal(OrderPlacementState.Cancelled, process.State);
+        Assert.All(process.Lines, line => Assert.Equal(OrderPlacementLineState.Released, line.State));
+        Assert.Equal(OrderStatus.Cancelled, order.Status);
+    }
+
+    [Fact]
+    public async Task FulfilmentCancellationBeforeConfirmationIsRejectedWithoutChangingOrderingState()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var postgres = await StartPostgresAsync(cancellationToken);
+        var connectionString = postgres.GetConnectionString();
+        await ApplyMigrationsAsync(connectionString, cancellationToken);
+
+        var now = new DateTimeOffset(2026, 12, 7, 11, 0, 0, TimeSpan.Zero);
+        var setup = await CreateAwaitingPaymentOrderAsync(connectionString, now, "order-cancellation-early", cancellationToken);
+        var consumer = CreateConsumer(connectionString, now.AddMinutes(1));
+
+        await Assert.ThrowsAsync<NonRetryableIntegrationMessageException>(
+            () => consumer.ConsumeAsync(
+                CreateCancelledEnvelope(setup.OrderId, Guid.NewGuid(), now.AddMinutes(1)), cancellationToken));
+
+        Assert.Equal(OrderStatus.Pending, (await ReadOrderAsync(connectionString, setup.OrderId, cancellationToken)).Status);
+        Assert.Equal(
+            OrderPlacementState.AwaitingPayment,
+            (await ReadProcessAsync(connectionString, setup.OrderId, cancellationToken)).State);
+        Assert.Empty(await ReadReleaseCommandsAsync(connectionString, setup.OrderId, cancellationToken));
+        Assert.Empty(await ReadVoidCommandsAsync(connectionString, setup.OrderId, cancellationToken));
+    }
+
+    private static IntegrationMessageEnvelope CreateCancelledEnvelope(
+        Guid orderId, Guid cancellationId, DateTimeOffset cancelledAtUtc) =>
+        new(
+            Guid.NewGuid(),
+            OrderFulfilmentCancelledV1.MessageType,
+            JsonSerializer.Serialize(
+                new OrderFulfilmentCancelledV1(orderId, cancellationId, cancelledAtUtc),
+                JsonSerializerOptions.Web),
+            cancelledAtUtc,
+            orderId,
+            cancellationId);
+
+    private static async Task<IReadOnlyList<VoidPaymentV1>> ReadVoidCommandsAsync(
+        string connectionString, Guid orderId, CancellationToken cancellationToken)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT payload::text
+            FROM ordering.outbox_messages
+            WHERE message_type = @message_type
+              AND correlation_id = @order_id;
+            """,
+            connection);
+
+        command.Parameters.AddWithValue("message_type", VoidPaymentV1.MessageType);
+        command.Parameters.AddWithValue("order_id", orderId);
+
+        var voids = new List<VoidPaymentV1>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            voids.Add(
+                JsonSerializer.Deserialize<VoidPaymentV1>(reader.GetString(0), JsonSerializerOptions.Web) ??
+                throw new InvalidOperationException("Void payment payload is empty."));
+        }
+
+        return voids;
+    }
+
     private static OrderingInboundMessageConsumer CreateConsumer(
         string connectionString,
         DateTimeOffset now)
@@ -1083,6 +1220,10 @@ public sealed class OrderPlacementPaymentOutcomeTests
                 new PaymentAuthorisationIndeterminateInboundMessageRoute(
                     timeProvider),
                 new PaymentAuthorisationNeedsAttentionInboundMessageRoute(
+                    timeProvider),
+                new InventoryReleasedInboundMessageRoute(
+                    timeProvider),
+                new OrderFulfilmentCancelledInboundMessageRoute(
                     timeProvider)
             });
     }

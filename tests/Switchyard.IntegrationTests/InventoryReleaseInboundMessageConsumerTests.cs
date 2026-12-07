@@ -13,8 +13,10 @@ namespace Switchyard.IntegrationTests;
 
 public sealed class InventoryReleaseInboundMessageConsumerTests
 {
-    [Fact]
-    public async Task ReleaseCommandCommitsReleaseInboxAndReleasedEventAtomically()
+    [Theory]
+    [InlineData(ReleaseInventoryReservationV1.CompensationReason)]
+    [InlineData(ReleaseInventoryReservationV1.CancellationReason)]
+    public async Task ReleaseCommandCommitsReleaseInboxAndReleasedEventAtomically(string reason)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await using var postgres = await StartPostgresAsync(cancellationToken);
@@ -25,7 +27,7 @@ public sealed class InventoryReleaseInboundMessageConsumerTests
         var reservedAt = new DateTimeOffset(2026, 9, 27, 18, 0, 0, TimeSpan.Zero);
         var reservation = await ReserveDirectAsync(connectionString, "BIKE-RELEASE-MSG", reservedAt, cancellationToken);
         var releasedAt = reservedAt.AddMinutes(1);
-        var incoming = CreateReleaseEnvelope(reservation, releasedAt);
+        var incoming = CreateReleaseEnvelope(reservation, releasedAt, reason);
         var consumer = CreateConsumer(connectionString, releasedAt);
 
         await consumer.ConsumeAsync(incoming, cancellationToken);
@@ -47,7 +49,7 @@ public sealed class InventoryReleaseInboundMessageConsumerTests
         Assert.Equal(reservation.RequestId, payload.RequestId);
         Assert.Equal(reservation.OrderId, payload.OrderId);
         Assert.Equal(reservation.ReservationId, payload.ReservationId);
-        Assert.Equal(ReleaseInventoryReservationV1.CompensationReason, payload.Reason);
+        Assert.Equal(reason, payload.Reason);
         Assert.Equal(releasedAt, payload.ReleasedAtUtc);
     }
 
@@ -191,13 +193,14 @@ public sealed class InventoryReleaseInboundMessageConsumerTests
 
     private static IntegrationMessageEnvelope CreateReleaseEnvelope(
         ReservationIdentity reservation,
-        DateTimeOffset occurredAtUtc)
+        DateTimeOffset occurredAtUtc,
+        string reason = ReleaseInventoryReservationV1.CompensationReason)
     {
         var command = new ReleaseInventoryReservationV1(
             reservation.RequestId,
             reservation.OrderId,
             reservation.ReservationId,
-            ReleaseInventoryReservationV1.CompensationReason);
+            reason);
 
         return new IntegrationMessageEnvelope(
             Guid.NewGuid(),

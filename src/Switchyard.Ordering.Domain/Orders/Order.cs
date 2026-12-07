@@ -96,6 +96,17 @@ public sealed class Order
         Status = OrderStatus.Failed;
     }
 
+    // Only a confirmed order can be cancelled; Fulfilment decides whether it is still early enough.
+    public void Cancel()
+    {
+        if (Status != OrderStatus.Confirmed)
+        {
+            throw new InvalidOperationException($"Cannot cancel an order in status {Status}.");
+        }
+
+        Status = OrderStatus.Cancelled;
+    }
+
     private static OrderLine[] MaterializeAndValidateLines(IEnumerable<OrderLine> lines)
     {
         ArgumentNullException.ThrowIfNull(lines);

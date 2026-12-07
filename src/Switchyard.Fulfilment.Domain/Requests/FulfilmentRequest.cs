@@ -651,11 +651,29 @@ public sealed class FulfilmentRequest
                 FulfilmentCancellationOutcome.Accepted,
                 null));
 
+        Status =
+            CalculateStatus(
+                _lines);
+
         return new FulfilmentCancellationDecision(
             Replayed: false,
             FulfilmentCancellationOutcome.Accepted,
             null);
     }
+
+    // Cancels every unit of the order. Rejected once any unit has been prepared, because a
+    // whole-order cancellation can only stop work that has not started.
+    public FulfilmentCancellationDecision CancelWholeOrder(
+        Guid cancellationId,
+        DateTimeOffset requestedAtUtc) =>
+        ApplyCancellation(
+            cancellationId,
+            _lines.Select(
+                line =>
+                    new FulfilmentCancellationLine(
+                        line.OrderLineId,
+                        line.Quantity)),
+            requestedAtUtc);
 
     public bool CreateShipment(
         Guid shipmentId,
@@ -942,6 +960,14 @@ public sealed class FulfilmentRequest
     {
         var materialized =
             lines.ToArray();
+
+        if (materialized.All(
+                line =>
+                    line.CancelledQuantity ==
+                    line.Quantity))
+        {
+            return FulfilmentRequestStatus.Cancelled;
+        }
 
         if (materialized.All(
                 line =>
@@ -1256,12 +1282,14 @@ public sealed class FulfilmentCancellation
 
     public FulfilmentCancellationRejectionReason? RejectionReason { get; }
 
+    // Line order is not part of the request: storage returns lines sorted by ID, callers by position.
     internal bool MatchesRequest(
         FulfilmentCancellation other) =>
         RequestedAtUtc ==
             other.RequestedAtUtc &&
-        Lines.SequenceEqual(
-            other.Lines);
+        Lines.OrderBy(line => line.OrderLineId)
+            .SequenceEqual(
+                other.Lines.OrderBy(line => line.OrderLineId));
 }
 
 public sealed record FulfilmentCancellationLine
@@ -1449,7 +1477,8 @@ public enum FulfilmentRequestStatus
 {
     Pending = 0,
     PartiallyPrepared = 1,
-    Prepared = 2
+    Prepared = 2,
+    Cancelled = 3
 }
 
 public sealed class FulfilmentUnitConflictException : Exception
