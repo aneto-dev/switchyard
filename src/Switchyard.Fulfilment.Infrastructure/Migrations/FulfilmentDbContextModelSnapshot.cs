@@ -277,7 +277,7 @@ partial class FulfilmentDbContextModelSnapshot : ModelSnapshot
                             "btrim(order_number) <> ''");
                         t.HasCheckConstraint(
                             "ck_fulfilment_request_status",
-                            "status BETWEEN 0 AND 2");
+                            "status BETWEEN 0 AND 3");
                     });
             });
 

@@ -30,7 +30,7 @@
                     "Properties": {
                       "FilterType": "Sql",
                       "SqlFilter": {
-                        "SqlExpression": "sys.label LIKE 'inventory.event.%' OR sys.label LIKE 'payments.event.authori%'"
+                        "SqlExpression": "sys.label LIKE 'inventory.event.%' OR sys.label LIKE 'payments.event.authori%' OR sys.label = 'fulfilment.event.order-cancelled.v1'"
                       }
                     }
                   }

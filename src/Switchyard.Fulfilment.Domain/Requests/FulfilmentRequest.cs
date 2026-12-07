@@ -651,11 +651,29 @@ public sealed class FulfilmentRequest
                 FulfilmentCancellationOutcome.Accepted,
                 null));
 
+        Status =
+            CalculateStatus(
+                _lines);
+
         return new FulfilmentCancellationDecision(
             Replayed: false,
             FulfilmentCancellationOutcome.Accepted,
             null);
     }
+
+    // Cancels every unit of the order. Rejected once any unit has been prepared, because a
+    // whole-order cancellation can only stop work that has not started.
+    public FulfilmentCancellationDecision CancelWholeOrder(
+        Guid cancellationId,
+        DateTimeOffset requestedAtUtc) =>
+        ApplyCancellation(
+            cancellationId,
+            _lines.Select(
+                line =>
+                    new FulfilmentCancellationLine(
+                        line.OrderLineId,
+                        line.Quantity)),
+            requestedAtUtc);
 
     public bool CreateShipment(
         Guid shipmentId,
@@ -942,6 +960,14 @@ public sealed class FulfilmentRequest
     {
         var materialized =
             lines.ToArray();
+
+        if (materialized.All(
+                line =>
+                    line.CancelledQuantity ==
+                    line.Quantity))
+        {
+            return FulfilmentRequestStatus.Cancelled;
+        }
 
         if (materialized.All(
                 line =>
@@ -1449,7 +1475,8 @@ public enum FulfilmentRequestStatus
 {
     Pending = 0,
     PartiallyPrepared = 1,
-    Prepared = 2
+    Prepared = 2,
+    Cancelled = 3
 }
 
 public sealed class FulfilmentUnitConflictException : Exception

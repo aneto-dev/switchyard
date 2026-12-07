@@ -1,7 +1,5 @@
-using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Switchyard.IntegrationContracts.Payments;
 using Switchyard.Messaging;
 using Switchyard.Payments.Application.Ports;
 using Switchyard.Payments.Application.SettlementReconciliation;
@@ -59,7 +57,7 @@ public sealed partial class PaymentsSettlementReconciliationCycle :
             dueRequestIds =
                 await new EfPaymentSettlementReconciliationStore(
                     queryDbContext)
-                    .GetDueCaptureRequestIdsAsync(
+                    .GetDueRequestIdsAsync(
                         _options.BatchSize,
                         _timeProvider.GetUtcNow(),
                         _options.RetryDelay,
@@ -90,8 +88,6 @@ public sealed partial class PaymentsSettlementReconciliationCycle :
                         cancellationToken);
 
                 if (current is null ||
-                    current.Action !=
-                        PaymentSettlementAction.Capture ||
                     current.Status !=
                         PaymentSettlementStatus.Indeterminate ||
                     current.ReconciliationAttemptCount >=
@@ -139,7 +135,7 @@ public sealed partial class PaymentsSettlementReconciliationCycle :
                         providerReference))
                 {
                     throw new InvalidOperationException(
-                        "Successful capture reconciliation requires a provider reference.");
+                        "Successful settlement reconciliation requires a provider reference.");
                 }
 
                 var reconciledAtUtc =
@@ -218,75 +214,32 @@ public sealed partial class PaymentsSettlementReconciliationCycle :
             failed);
     }
 
+    // Only a final answer from the provider is published; a still-unknown outcome waits for the next pass.
     private static IntegrationMessageEnvelope? BuildOutcomeEnvelope(
         PaymentSettlementReconciliationState state)
     {
-        if (state.Action !=
-            PaymentSettlementAction.Capture)
+        if (state.Status is not (
+            PaymentSettlementStatus.Succeeded or
+            PaymentSettlementStatus.NotApplied))
         {
             return null;
         }
 
-        if (state.Status ==
-            PaymentSettlementStatus.Succeeded)
-        {
-            var providerReference =
-                state.ProviderReference ??
-                throw new InvalidOperationException(
-                    "Successful capture reconciliation requires a provider reference.");
-
-            var resolvedAtUtc =
-                state.ResolvedAtUtc ??
-                throw new InvalidOperationException(
-                    "Successful capture reconciliation requires a resolved time.");
-
-            return new IntegrationMessageEnvelope(
-                Guid.NewGuid(),
-                PaymentCapturedV1.MessageType,
-                JsonSerializer.Serialize(
-                    new PaymentCapturedV1(
-                        state.RequestId,
-                        state.OrderId,
-                        state.PaymentId,
-                        providerReference,
-                        resolvedAtUtc),
-                    JsonSerializerOptions.Web),
-                resolvedAtUtc,
-                state.OrderId,
-                state.RequestId);
-        }
-
-        if (state.Status ==
-            PaymentSettlementStatus.NotApplied)
-        {
-            var resolvedAtUtc =
-                state.ResolvedAtUtc ??
-                throw new InvalidOperationException(
-                    "Not-applied capture reconciliation requires a resolved time.");
-
-            return new IntegrationMessageEnvelope(
-                Guid.NewGuid(),
-                PaymentCaptureNotAppliedV1.MessageType,
-                JsonSerializer.Serialize(
-                    new PaymentCaptureNotAppliedV1(
-                        state.RequestId,
-                        state.OrderId,
-                        state.PaymentId,
-                        state.ProviderReference,
-                        resolvedAtUtc),
-                    JsonSerializerOptions.Web),
-                resolvedAtUtc,
-                state.OrderId,
-                state.RequestId);
-        }
-
-        return null;
+        return PaymentSettlementOutcomeMessageFactory.Build(
+            state.RequestId,
+            state.OrderId,
+            state.PaymentId,
+            state.Action,
+            state.Status,
+            state.ProviderReference,
+            state.ResolvedAtUtc,
+            state.RequestId);
     }
 
     [LoggerMessage(
         EventId = 1041,
         Level = LogLevel.Error,
-        Message = "Payment capture reconciliation failed for request {RequestId}.")]
+        Message = "Payment settlement reconciliation failed for request {RequestId}.")]
     private static partial void LogRequestFailure(
         ILogger logger,
         Guid requestId,

@@ -1,7 +1,7 @@
 // Server-side client for the Switchyard operations API. Only server components import this,
 // so the API base URL never reaches the browser.
 
-export const orderStatuses = ["Pending", "Confirmed", "Failed"] as const;
+export const orderStatuses = ["Pending", "Confirmed", "Failed", "Cancelled"] as const;
 
 export type OrderStatus = (typeof orderStatuses)[number];
 
@@ -100,7 +100,7 @@ export type FulfilmentCancellation = {
 
 export type OrderFulfilment = {
   orderId: string;
-  status: "Pending" | "PartiallyPrepared" | "Prepared";
+  status: "Pending" | "PartiallyPrepared" | "Prepared" | "Cancelled";
   confirmedAtUtc: string;
   paymentId: string;
   capture: FulfilmentCapture;

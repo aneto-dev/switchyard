@@ -77,6 +77,17 @@ public sealed class PaymentsInboundMessageConsumer :
             return;
         }
 
+        if (string.Equals(
+                message.MessageType,
+                VoidPaymentV1.MessageType,
+                StringComparison.Ordinal))
+        {
+            await ConsumeVoidAsync(
+                message,
+                cancellationToken);
+            return;
+        }
+
         if (!string.Equals(
                 message.MessageType,
                 AuthorisePaymentV1.MessageType,
@@ -279,18 +290,68 @@ public sealed class PaymentsInboundMessageConsumer :
                 $"Capture payment payload is invalid: {exception.Message}");
         }
 
-        if (command.RequestId == Guid.Empty ||
-            command.OrderId == Guid.Empty ||
-            command.PaymentId == Guid.Empty ||
-            message.CorrelationId != command.OrderId)
+        await ConsumeSettlementAsync(
+            message,
+            "payments-capture",
+            command.RequestId,
+            command.OrderId,
+            command.PaymentId,
+            PaymentSettlementAction.Capture,
+            cancellationToken);
+    }
+
+    private async Task ConsumeVoidAsync(
+        IntegrationMessageEnvelope message,
+        CancellationToken cancellationToken)
+    {
+        VoidPaymentV1 command;
+
+        try
+        {
+            command =
+                JsonSerializer.Deserialize<VoidPaymentV1>(
+                    message.PayloadJson,
+                    JsonSerializerOptions.Web) ??
+                throw new JsonException(
+                    "Void payment payload is empty.");
+        }
+        catch (JsonException exception)
         {
             throw new NonRetryableIntegrationMessageException(
-                "Capture payment command contains invalid identifiers or correlation.");
+                $"Void payment payload is invalid: {exception.Message}");
+        }
+
+        await ConsumeSettlementAsync(
+            message,
+            "payments-void",
+            command.RequestId,
+            command.OrderId,
+            command.PaymentId,
+            PaymentSettlementAction.Void,
+            cancellationToken);
+    }
+
+    private async Task ConsumeSettlementAsync(
+        IntegrationMessageEnvelope message,
+        string consumerName,
+        Guid requestId,
+        Guid orderId,
+        Guid paymentId,
+        PaymentSettlementAction action,
+        CancellationToken cancellationToken)
+    {
+        if (requestId == Guid.Empty ||
+            orderId == Guid.Empty ||
+            paymentId == Guid.Empty ||
+            message.CorrelationId != orderId)
+        {
+            throw new NonRetryableIntegrationMessageException(
+                $"{action} payment command contains invalid identifiers or correlation.");
         }
 
         var claim =
             await ClaimWhenAvailableAsync(
-                "payments-capture",
+                consumerName,
                 message,
                 cancellationToken);
 
@@ -303,7 +364,7 @@ public sealed class PaymentsInboundMessageConsumer :
         var processingToken =
             claim.ProcessingToken ??
             throw new InvalidOperationException(
-                "A claimed Payments capture message requires a processing token.");
+                $"A claimed Payments {action} message requires a processing token.");
 
         ExecutePaymentSettlementResult result;
 
@@ -323,9 +384,9 @@ public sealed class PaymentsInboundMessageConsumer :
                 result =
                     await handler.HandleAsync(
                         new ExecutePaymentSettlementCommand(
-                            command.RequestId,
-                            command.PaymentId,
-                            PaymentSettlementAction.Capture),
+                            requestId,
+                            paymentId,
+                            action),
                         cancellationToken);
             }
             catch (PaymentSettlementConflictException exception)
@@ -344,17 +405,25 @@ public sealed class PaymentsInboundMessageConsumer :
                     exception.Message);
             }
 
-            if (result.OrderId != command.OrderId)
+            if (result.OrderId != orderId)
             {
                 throw new NonRetryableIntegrationMessageException(
-                    "Capture payment command order ID does not match the persisted payment.");
+                    $"{action} payment command order ID does not match the persisted payment.");
             }
         }
 
         var outgoing =
-            BuildCaptureOutcome(
-                result,
-                message);
+            PaymentSettlementOutcomeMessageFactory.Build(
+                result.RequestId,
+                result.OrderId,
+                result.PaymentId,
+                result.Action,
+                result.Status,
+                result.ProviderReference,
+                result.ResolvedAtUtc,
+                message.MessageId) ??
+            throw new InvalidOperationException(
+                "Payment settlement returned an invalid messaging outcome.");
 
         await using var completionDbContext =
             await _dbContextFactory.CreateDbContextAsync(
@@ -366,7 +435,7 @@ public sealed class PaymentsInboundMessageConsumer :
                 _timeProvider);
 
         await completion.CompleteAsync(
-            "payments-capture",
+            consumerName,
             message,
             processingToken,
             async token =>
@@ -380,79 +449,6 @@ public sealed class PaymentsInboundMessageConsumer :
                     token);
             },
             cancellationToken);
-    }
-
-    private static IntegrationMessageEnvelope BuildCaptureOutcome(
-        ExecutePaymentSettlementResult result,
-        IntegrationMessageEnvelope message)
-    {
-        if (result.Action !=
-            PaymentSettlementAction.Capture)
-        {
-            throw new InvalidOperationException(
-                "Capture messaging requires a capture settlement result.");
-        }
-
-        var resolvedAtUtc =
-            result.ResolvedAtUtc ??
-            throw new InvalidOperationException(
-                "A terminal payment capture result requires a resolved time.");
-
-        return result.Status switch
-        {
-            PaymentSettlementStatus.Succeeded
-                when !string.IsNullOrWhiteSpace(result.ProviderReference) =>
-                new IntegrationMessageEnvelope(
-                    Guid.NewGuid(),
-                    PaymentCapturedV1.MessageType,
-                    JsonSerializer.Serialize(
-                        new PaymentCapturedV1(
-                            result.RequestId,
-                            result.OrderId,
-                            result.PaymentId,
-                            result.ProviderReference!,
-                            resolvedAtUtc),
-                        JsonSerializerOptions.Web),
-                    resolvedAtUtc,
-                    result.OrderId,
-                    message.MessageId),
-
-            PaymentSettlementStatus.Indeterminate =>
-                new IntegrationMessageEnvelope(
-                    Guid.NewGuid(),
-                    PaymentCaptureIndeterminateV1.MessageType,
-                    JsonSerializer.Serialize(
-                        new PaymentCaptureIndeterminateV1(
-                            result.RequestId,
-                            result.OrderId,
-                            result.PaymentId,
-                            result.ProviderReference,
-                            resolvedAtUtc),
-                        JsonSerializerOptions.Web),
-                    resolvedAtUtc,
-                    result.OrderId,
-                    message.MessageId),
-
-            PaymentSettlementStatus.NotApplied =>
-                new IntegrationMessageEnvelope(
-                    Guid.NewGuid(),
-                    PaymentCaptureNotAppliedV1.MessageType,
-                    JsonSerializer.Serialize(
-                        new PaymentCaptureNotAppliedV1(
-                            result.RequestId,
-                            result.OrderId,
-                            result.PaymentId,
-                            result.ProviderReference,
-                            resolvedAtUtc),
-                        JsonSerializerOptions.Web),
-                    resolvedAtUtc,
-                    result.OrderId,
-                    message.MessageId),
-
-            _ =>
-                throw new InvalidOperationException(
-                    "Payment capture returned an invalid messaging outcome.")
-        };
     }
 
     private async Task<PaymentsInboxClaimResult> ClaimWhenAvailableAsync(

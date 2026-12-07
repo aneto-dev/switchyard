@@ -302,7 +302,7 @@ namespace Switchyard.Ordering.Infrastructure.Migrations
 
                     b.ToTable("order_placement_processes", "ordering", t =>
                         {
-                            t.HasCheckConstraint("ck_order_placement_process_state", "state BETWEEN 0 AND 8");
+                            t.HasCheckConstraint("ck_order_placement_process_state", "state BETWEEN 0 AND 9");
 
                             t.HasCheckConstraint("ck_order_placement_process_times", "updated_at_utc >= started_at_utc");
                         });
@@ -356,7 +356,7 @@ namespace Switchyard.Ordering.Infrastructure.Migrations
 
                             t.HasCheckConstraint("ck_orders_owner_reference", "owner_reference IS NULL OR owner_reference ~ '^[a-z]+:[^[:space:]]+$'");
 
-                            t.HasCheckConstraint("ck_orders_status", "status IN (0, 1, 2)");
+                            t.HasCheckConstraint("ck_orders_status", "status IN (0, 1, 2, 3)");
                         });
                 });
 

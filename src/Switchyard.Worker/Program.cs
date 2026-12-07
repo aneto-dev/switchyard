@@ -408,6 +408,9 @@ builder.Services.AddSingleton<
     IOrderingInboundMessageRoute,
     PaymentAuthorisationNeedsAttentionInboundMessageRoute>();
 builder.Services.AddSingleton<
+    IOrderingInboundMessageRoute,
+    OrderFulfilmentCancelledInboundMessageRoute>();
+builder.Services.AddSingleton<
     IInventoryInboundMessageRoute,
     ReserveInventoryInboundMessageRoute>();
 builder.Services.AddSingleton<

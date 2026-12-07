@@ -55,7 +55,7 @@ public sealed class EfPaymentSettlementReconciliationStore :
                 existing.Settlement);
     }
 
-    public async Task<Guid[]> GetDueCaptureRequestIdsAsync(
+    public async Task<Guid[]> GetDueRequestIdsAsync(
         int batchSize,
         DateTimeOffset nowUtc,
         TimeSpan retryDelay,
@@ -84,8 +84,6 @@ public sealed class EfPaymentSettlementReconciliationStore :
             .AsNoTracking()
             .Where(
                 attempt =>
-                    attempt.Action ==
-                        PaymentSettlementAction.Capture &&
                     attempt.Status ==
                         PaymentSettlementStatus.Indeterminate &&
                     attempt.ReconciliationAttemptCount <

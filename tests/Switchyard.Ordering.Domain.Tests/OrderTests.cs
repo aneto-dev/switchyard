@@ -103,6 +103,34 @@ public sealed class OrderTests
         Assert.Equal(OrderStatus.Confirmed, order.Status);
     }
 
+    [Fact]
+    public void CancelTransitionsConfirmedOrderToCancelled()
+    {
+        var order = CreateOrder();
+        order.Confirm();
+
+        order.Cancel();
+
+        Assert.Equal(OrderStatus.Cancelled, order.Status);
+    }
+
+    [Fact]
+    public void OnlyConfirmedOrderCanBeCancelled()
+    {
+        var pending = CreateOrder();
+        var failed = CreateOrder();
+        failed.Fail();
+        var cancelled = CreateOrder();
+        cancelled.Confirm();
+        cancelled.Cancel();
+
+        Assert.Throws<InvalidOperationException>(pending.Cancel);
+        Assert.Throws<InvalidOperationException>(failed.Cancel);
+        Assert.Throws<InvalidOperationException>(cancelled.Cancel);
+        Assert.Throws<InvalidOperationException>(cancelled.Fail);
+        Assert.Equal(OrderStatus.Pending, pending.Status);
+    }
+
     private static Order CreateOrder() => Order.Create(
         OrderId.New(),
         new OrderNumber("SW-100001"),
