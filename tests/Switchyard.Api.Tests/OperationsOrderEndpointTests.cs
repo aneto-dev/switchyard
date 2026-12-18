@@ -207,6 +207,8 @@ public sealed class OperationsOrderEndpointTests
     [InlineData("status=Shipped", "status")]
     [InlineData("status=1", "status")]
     [InlineData("status=Pending,Failed", "status")]
+    [InlineData("placementState=Shipped", "placementState")]
+    [InlineData("placementState=8", "placementState")]
     [InlineData("limit=0", "limit")]
     [InlineData("limit=101", "limit")]
     public async Task RejectsInvalidListQueries(string query, string field)

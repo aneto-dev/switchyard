@@ -341,6 +341,9 @@ public sealed class OrderingDbContext : DbContext
         })
               .HasDatabaseName("ix_ordering_outbox_due")
               .HasFilter("published_at_utc IS NULL");
+        // The operations view reads an order's messages by correlation.
+        outbox.HasIndex(record => new { record.CorrelationId, record.OccurredAtUtc })
+              .HasDatabaseName("ix_ordering_outbox_correlation");
 
         var inbox = modelBuilder.Entity<InboxMessageRecord>();
         inbox.ToTable(

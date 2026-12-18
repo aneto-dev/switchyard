@@ -338,13 +338,15 @@ Database migrations remain explicit deployment work. The API does not migrate th
 The first v0.8 slice gives operators a read-only view of orders and where each one is in the placement workflow. It reads Ordering-owned data only.
 
 ```text
-GET /api/operations/orders?status=Pending&orderNumber=SW-00100000&limit=25
+GET /api/operations/orders?status=Pending&placementState=NeedsAttention&orderNumber=SW-00100000&limit=25
 GET /api/operations/orders/{orderId}
 GET /api/operations/orders/{orderId}/fulfilment
 GET /api/operations/orders/{orderId}/returns
 ```
 
-`status`, `orderNumber` and `limit` (1-100, default 25) are optional. The list is newest first and includes the placement stage; the detail adds each line's reservation state, reservation ID and expiry.
+`status`, `placementState`, `orderNumber` and `limit` (1-100, default 25) are optional, and the filters combine. The list is newest first and includes the placement stage and how many of the order's Ordering outbox messages are not yet published; the detail adds each line's reservation state, reservation ID and expiry.
+
+The detail also lists every message Ordering wrote to its outbox for the order (correlated by order ID, indexed by `ix_ordering_outbox_correlation`) with its delivery state: Published, Pending (not tried yet) or Retrying (failed at least once), plus the attempt count, the next attempt time and the last error. An order stuck in placement usually shows why here: a command that never left Ordering, or one the relay keeps failing to publish. Messages written by other contexts are not shown yet.
 
 The detail also shows the latest payment authorisation outcome Payments reported. Ordering already consumes those outcomes to drive placement, so it records the payment ID, provider reference, reason and reconciliation attempts in `ordering.order_payment_authorisations` within the same inbox transaction. Outcomes only move forward (indeterminate, then needs attention, then authorised or failed), so stale or replayed messages cannot overwrite a later outcome, and a conflicting payment identity or terminal outcome is dead-lettered. The fulfilment endpoint reads Fulfilment's own tables: preparation status, payment capture (Fulfilment already projects capture outcomes), shipments and cancellations. It returns 404 until Fulfilment has accepted the confirmed order. Each context answers from its own schema and the order page calls both endpoints in parallel. Copying this data into a separate operations projection would add a pipeline without new information while the contexts share one deployment.
 

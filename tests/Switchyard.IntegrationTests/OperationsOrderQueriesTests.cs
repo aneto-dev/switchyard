@@ -35,7 +35,10 @@ public sealed class OperationsOrderQueriesTests
             $"UPDATE ordering.order_placement_processes SET state = {(int)OrderPlacementState.NeedsAttention} " +
             $"WHERE order_id = '{stuck.OrderId}';" +
             // Orders accepted before the placement process existed have no process row.
-            $"DELETE FROM ordering.order_placement_processes WHERE order_id = '{legacy.OrderId}';",
+            $"DELETE FROM ordering.order_placement_processes WHERE order_id = '{legacy.OrderId}';" +
+            // Each order wrote three messages; the failed order's have all been published.
+            "UPDATE ordering.outbox_messages SET published_at_utc = occurred_at_utc + interval '1 second' " +
+            $"WHERE correlation_id = '{failed.OrderId}';",
             cancellationToken);
 
         await using var dbContext = CreateDbContext(connectionString);
@@ -54,10 +57,12 @@ public sealed class OperationsOrderQueriesTests
         Assert.Equal(1399.98m, stuckSummary.TotalAmount);
         Assert.Equal("GBP", stuckSummary.Currency);
         Assert.Equal(2, stuckSummary.LineCount);
+        Assert.Equal(3, stuckSummary.UndeliveredMessageCount);
 
         var failedSummary = recent[2];
         Assert.Equal(OrderStatus.Failed, failedSummary.Status);
         Assert.Equal(BaseTime.AddMinutes(6), failedSummary.PlacementUpdatedAtUtc);
+        Assert.Equal(0, failedSummary.UndeliveredMessageCount);
 
         Assert.Null(recent[0].PlacementState);
         Assert.Null(recent[0].PlacementUpdatedAtUtc);
@@ -69,6 +74,15 @@ public sealed class OperationsOrderQueriesTests
         var failedOnly = await queries.ListRecentAsync(
             new OperationsOrderListFilter(OrderStatus.Failed, null, 10), cancellationToken);
         Assert.Equal([failed.OrderId], failedOnly.Select(order => order.OrderId));
+
+        var needsAttention = await queries.ListRecentAsync(
+            new OperationsOrderListFilter(null, null, 10, OrderPlacementState.NeedsAttention), cancellationToken);
+        Assert.Equal([stuck.OrderId], needsAttention.Select(order => order.OrderId));
+
+        // Placement and status filters combine; legacy orders have no placement state to match.
+        var pendingFailedPlacement = await queries.ListRecentAsync(
+            new OperationsOrderListFilter(OrderStatus.Pending, null, 10, OrderPlacementState.Failed), cancellationToken);
+        Assert.Empty(pendingFailedPlacement);
 
         var lookedUp = await queries.ListRecentAsync(
             new OperationsOrderListFilter(null, $"  {stuck.OrderNumber.ToLowerInvariant()} ", 10), cancellationToken);
@@ -169,6 +183,37 @@ public sealed class OperationsOrderQueriesTests
         Assert.Equal(OrderPlacementLineState.Rejected, rejected.ReservationState);
         Assert.Null(rejected.ReservationId);
         Assert.Null(rejected.ReservationExpiresAtUtc);
+
+        // The accepted event, then one reservation command per line, all written at acceptance.
+        Assert.Equal(3, detail.Messages.Count);
+        Assert.Single(detail.Messages, message => message.MessageType == "ordering.order-accepted.v1");
+        Assert.Equal(2, detail.Messages.Count(message => message.MessageType == "inventory.command.reserve.v1"));
+        Assert.All(detail.Messages, message =>
+        {
+            Assert.Null(message.PublishedAtUtc);
+            Assert.Equal(0, message.DeliveryAttemptCount);
+            Assert.Null(message.LastError);
+        });
+
+        // The relay failed once on a reservation command and will try again later.
+        var retrying = detail.Messages.First(message => message.MessageType == "inventory.command.reserve.v1").MessageId;
+        await ExecuteAsync(
+            connectionString,
+            "UPDATE ordering.outbox_messages SET delivery_attempt_count = 2, " +
+            $"last_attempt_at_utc = '{BaseTime.AddSeconds(40):O}', available_at_utc = '{BaseTime.AddMinutes(2):O}', " +
+            $"last_error = 'ServiceBusException' WHERE message_id = '{retrying}';",
+            cancellationToken);
+
+        await using (var retryContext = CreateDbContext(connectionString))
+        {
+            var retried = (await new EfOperationsOrderQueries(retryContext).GetAsync(order.OrderId, cancellationToken))!
+                .Messages.Single(message => message.MessageId == retrying);
+
+            Assert.Equal(2, retried.DeliveryAttemptCount);
+            Assert.Equal(BaseTime.AddSeconds(40), retried.LastAttemptAtUtc);
+            Assert.Equal(BaseTime.AddMinutes(2), retried.AvailableAtUtc);
+            Assert.Equal("ServiceBusException", retried.LastError);
+        }
 
         var legacyDetail = await queries.GetAsync(legacy.OrderId, cancellationToken);
 

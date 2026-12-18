@@ -5,6 +5,22 @@ export const orderStatuses = ["Pending", "Confirmed", "Failed", "Cancelled"] as 
 
 export type OrderStatus = (typeof orderStatuses)[number];
 
+// Ordering's placement workflow, in the order an order moves through it.
+export const placementStates = [
+  "Started",
+  "AwaitingInventory",
+  "AwaitingPayment",
+  "PaymentIndeterminate",
+  "Confirming",
+  "Confirmed",
+  "CompensatingInventory",
+  "Failed",
+  "NeedsAttention",
+  "Cancelled",
+] as const;
+
+export type PlacementState = (typeof placementStates)[number];
+
 export type OrderSummary = {
   orderId: string;
   orderNumber: string;
@@ -15,6 +31,8 @@ export type OrderSummary = {
   lineCount: number;
   createdAtUtc: string;
   placementUpdatedAtUtc: string | null;
+  // Ordering outbox messages for the order that have not been published yet.
+  undeliveredMessageCount: number;
 };
 
 export type OrderPlacement = {
@@ -63,6 +81,20 @@ export type OrderDetail = {
   placement: OrderPlacement | null;
   payment: OrderPayment | null;
   lines: OrderLine[];
+  messages: OrderMessage[];
+};
+
+// A message Ordering wrote to its outbox for the order. nextAttemptAtUtc is null once published.
+export type OrderMessage = {
+  messageId: string;
+  messageType: string;
+  delivery: "Published" | "Pending" | "Retrying";
+  occurredAtUtc: string;
+  publishedAtUtc: string | null;
+  deliveryAttemptCount: number;
+  lastAttemptAtUtc: string | null;
+  nextAttemptAtUtc: string | null;
+  lastError: string | null;
 };
 
 export type FulfilmentCapture = {
@@ -171,6 +203,7 @@ export type OrderReturns = {
 
 export type OrderListFilter = {
   status?: OrderStatus;
+  placementState?: PlacementState;
   orderNumber?: string;
 };
 
@@ -203,6 +236,10 @@ export async function listOrders(filter: OrderListFilter): Promise<OrderSummary[
 
   if (filter.status) {
     query.set("status", filter.status);
+  }
+
+  if (filter.placementState) {
+    query.set("placementState", filter.placementState);
   }
 
   if (filter.orderNumber) {

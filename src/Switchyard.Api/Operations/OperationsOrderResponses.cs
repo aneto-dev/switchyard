@@ -9,7 +9,8 @@ public sealed record OperationsOrderSummaryResponse(
     string Currency,
     int LineCount,
     DateTimeOffset CreatedAtUtc,
-    DateTimeOffset? PlacementUpdatedAtUtc);
+    DateTimeOffset? PlacementUpdatedAtUtc,
+    int UndeliveredMessageCount);
 
 public sealed record OperationsOrderDetailResponse(
     Guid OrderId,
@@ -20,7 +21,20 @@ public sealed record OperationsOrderDetailResponse(
     DateTimeOffset CreatedAtUtc,
     OperationsOrderPlacementResponse? Placement,
     OperationsOrderPaymentResponse? Payment,
-    IReadOnlyList<OperationsOrderLineResponse> Lines);
+    IReadOnlyList<OperationsOrderLineResponse> Lines,
+    IReadOnlyList<OperationsOrderMessageResponse> Messages);
+
+// Delivery is Published, Pending (not tried yet) or Retrying (failed at least once).
+public sealed record OperationsOrderMessageResponse(
+    Guid MessageId,
+    string MessageType,
+    string Delivery,
+    DateTimeOffset OccurredAtUtc,
+    DateTimeOffset? PublishedAtUtc,
+    int DeliveryAttemptCount,
+    DateTimeOffset? LastAttemptAtUtc,
+    DateTimeOffset? NextAttemptAtUtc,
+    string? LastError);
 
 public sealed record OperationsOrderPlacementResponse(
     string State,

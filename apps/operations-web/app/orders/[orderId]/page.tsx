@@ -147,6 +147,54 @@ export default async function OrderPage({ params, searchParams }: { params: Para
         </div>
       </section>
 
+      <section className="space-y-3">
+        <div>
+          <h2 className="text-lg font-semibold">Outgoing messages</h2>
+          <p className="mt-1 text-sm text-[var(--muted)]">
+            What Ordering wrote to its outbox for this order. Retrying means publishing failed and the relay will try
+            again at the next attempt time.
+          </p>
+        </div>
+        {order.messages.length === 0 ? (
+          <p className="rounded-md border border-[var(--border)] px-4 py-6 text-sm text-[var(--muted)]">
+            Ordering has not written any messages for this order.
+          </p>
+        ) : (
+          <div className="overflow-x-auto rounded-lg border border-[var(--border)]">
+            <table className="w-full min-w-[60rem] text-left text-sm">
+              <thead className="bg-white/5 text-xs uppercase tracking-wide text-[var(--muted)]">
+                <tr>
+                  <th className="px-4 py-3 font-medium">Message</th>
+                  <th className="px-4 py-3 font-medium">Delivery</th>
+                  <th className="px-4 py-3 font-medium">Written</th>
+                  <th className="px-4 py-3 font-medium">Published</th>
+                  <th className="px-4 py-3 text-right font-medium">Attempts</th>
+                  <th className="px-4 py-3 font-medium">Next attempt</th>
+                  <th className="px-4 py-3 font-medium">Last error</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border)]">
+                {order.messages.map((message) => (
+                  <tr key={message.messageId}>
+                    <td className="px-4 py-3 font-mono text-xs">{message.messageType}</td>
+                    <td className="px-4 py-3">
+                      <StateBadge state={message.delivery} />
+                    </td>
+                    <td className="px-4 py-3 text-[var(--muted)]">{formatDateTime(message.occurredAtUtc)}</td>
+                    <td className="px-4 py-3 text-[var(--muted)]">{formatDateTime(message.publishedAtUtc)}</td>
+                    <td className="px-4 py-3 text-right tabular-nums">{message.deliveryAttemptCount}</td>
+                    <td className="px-4 py-3 text-[var(--muted)]">{formatDateTime(message.nextAttemptAtUtc)}</td>
+                    <td className="px-4 py-3 text-xs">
+                      {message.lastError ?? <span className="text-[var(--muted)]">—</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
       {notice === "action-rejected" ? (
         <p role="status" className="rounded-md border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-sm text-amber-100">
           That action wasn&apos;t applied because the order had already moved on. The page shows its current state.
