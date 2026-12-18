@@ -10,6 +10,7 @@ import {
   stateExplanations,
 } from "@/lib/orders-api";
 import { OrderStateBadge } from "../order-state-badge";
+import { submitCancellation } from "./actions";
 
 export const metadata: Metadata = { title: "Order" };
 
@@ -54,6 +55,16 @@ export default async function MyOrderPage({ params, searchParams }: { params: Pa
         <p className="mt-2 text-sm text-[var(--muted)]">Placed {formatDate(order.createdAtUtc)}</p>
       </div>
 
+      {notice === "cancelled" ? (
+        <p role="status" className="rounded-md border border-emerald-400/40 bg-emerald-400/10 px-4 py-3 text-sm text-emerald-100">
+          Order cancelled. The payment we were holding will be released.
+        </p>
+      ) : null}
+      {notice === "cancel-rejected" ? (
+        <p role="alert" className="rounded-md border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-sm text-amber-100">
+          We couldn&apos;t cancel this order. We may already have started preparing it.
+        </p>
+      ) : null}
       {notice === "return-requested" ? (
         <p role="status" className="rounded-md border border-emerald-400/40 bg-emerald-400/10 px-4 py-3 text-sm text-emerald-100">
           Return requested. Send the items back and we&apos;ll refund you once they arrive.
@@ -72,6 +83,20 @@ export default async function MyOrderPage({ params, searchParams }: { params: Pa
       >
         <p>{stateExplanations[order.state]}</p>
         {order.problem ? <p className="mt-1 text-[var(--muted)]">{problemExplanations[order.problem]}</p> : null}
+        {order.canCancel ? (
+          <form action={submitCancellation} className="mt-3 flex flex-wrap items-center gap-3">
+            <input type="hidden" name="orderId" value={order.orderId} />
+            {/* A fresh request ID per render: submitting this form twice cancels only once. */}
+            <input type="hidden" name="requestId" value={crypto.randomUUID()} />
+            <button
+              type="submit"
+              className="rounded-md border border-rose-400/50 bg-rose-400/10 px-3 py-1.5 text-sm font-medium text-rose-100 hover:bg-rose-400/20"
+            >
+              Cancel order
+            </button>
+            <span className="text-[var(--muted)]">You can cancel until we start preparing it.</span>
+          </form>
+        ) : null}
       </div>
 
       <ul className="divide-y divide-[var(--border)] rounded-lg border border-[var(--border)]">

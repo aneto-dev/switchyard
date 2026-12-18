@@ -12,7 +12,8 @@ public enum CustomerOrderState
     Confirmed,
     Shipped,
     Delivered,
-    NotCompleted
+    NotCompleted,
+    Cancelled
 }
 
 public enum CustomerOrderProblem
@@ -38,6 +39,7 @@ public static class CustomerOrderStatus
 
         return status switch
         {
+            OrderStatus.Cancelled => (CustomerOrderState.Cancelled, null),
             OrderStatus.Failed => (CustomerOrderState.NotCompleted, ProblemFor(anyLineRejected, paymentFailureReason)),
             OrderStatus.Confirmed when shipments.Count > 0 && shipments.All(shipment => shipment.Delivered) =>
                 (CustomerOrderState.Delivered, null),
