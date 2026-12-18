@@ -159,9 +159,8 @@ public sealed class OperationsFulfilmentQueriesTests
         Assert.NotNull(view);
         Assert.Equal(orderId, view.OrderId);
         Assert.Equal(paymentId, view.PaymentId);
-        // Fulfilment's status compares prepared with ordered quantity and ignores cancellations,
-        // so the cancelled helmet keeps the request PartiallyPrepared.
-        Assert.Equal(FulfilmentRequestStatus.PartiallyPrepared, view.Status);
+        // Both bikes are prepared and the helmet is cancelled, so nothing is left to prepare.
+        Assert.Equal(FulfilmentRequestStatus.Prepared, view.Status);
         Assert.Equal(ConfirmedAtUtc, view.ConfirmedAtUtc);
 
         Assert.Equal(FulfilmentPaymentCaptureStatus.Captured, view.Capture.Status);

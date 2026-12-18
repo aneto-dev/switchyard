@@ -63,6 +63,7 @@ All notable Switchyard changes will be recorded here.
 - Confirmed orders now commit their inventory reservations, so reservation expiry can no longer return stock that belongs to a confirmed order.
 - Client-priced order creation (`POST /api/orders`) is now only mapped in Development; customers order through the catalogue-priced checkout.
 - A duplicate payment authorisation request that committed between the store's decision and order checks was rejected as a conflict instead of being replayed.
+- A fulfilment request whose remaining units were cancelled after the rest were prepared now shows Prepared instead of Partially prepared; a migration corrects requests already saved that way.
 
 ## [0.7.0] - 2026-11-19
 

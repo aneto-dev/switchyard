@@ -1,4 +1,7 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Switchyard.Fulfilment.Application.Cancellations;
 using Switchyard.Fulfilment.Application.Requests;
 using Switchyard.Fulfilment.Application.Units;
 using Switchyard.Fulfilment.Domain.Requests;
@@ -137,6 +140,125 @@ public sealed class FulfilmentProgressionTests
                            line.OrderLineId ==
                            helmetLineId)
                    .CancellableQuantity);
+    }
+
+    [Fact]
+    public async Task CancellingTheUnpreparedRemainderLeavesTheRequestPrepared()
+    {
+        var cancellationToken =
+            TestContext.Current.CancellationToken;
+
+        await using var postgres =
+            await StartPostgresAsync(
+                cancellationToken);
+
+        var connectionString =
+            postgres.GetConnectionString();
+
+        await ApplyMigrationsAsync(
+            connectionString,
+            cancellationToken);
+
+        var orderId = Guid.NewGuid();
+        var bikeLineId = Guid.NewGuid();
+        var helmetLineId = Guid.NewGuid();
+        var preparedAtUtc = new DateTimeOffset(2026, 11, 3, 10, 0, 0, TimeSpan.Zero);
+
+        await CreateRequestAsync(
+            connectionString,
+            orderId,
+            bikeLineId,
+            helmetLineId,
+            cancellationToken);
+
+        var unit =
+            await CreateUnitAsync(
+                connectionString,
+                new CreateFulfilmentUnitCommand(
+                    orderId,
+                    Guid.NewGuid(),
+                    new[]
+                    {
+                        new CreateFulfilmentUnitLine(bikeLineId, 1),
+                        new CreateFulfilmentUnitLine(helmetLineId, 1)
+                    },
+                    preparedAtUtc),
+                cancellationToken);
+
+        Assert.Equal(
+            FulfilmentRequestStatus.PartiallyPrepared,
+            unit.Status);
+
+        await using (var dbContext = CreateDbContext(connectionString))
+        {
+            var cancellation =
+                await new CancelFulfilmentHandler(
+                        new EfFulfilmentRequestRepository(
+                            dbContext))
+                    .HandleAsync(
+                        new CancelFulfilmentCommand(
+                            orderId,
+                            Guid.NewGuid(),
+                            new[]
+                            {
+                                new CancelFulfilmentLine(helmetLineId, 1)
+                            },
+                            preparedAtUtc.AddMinutes(5)),
+                        cancellationToken);
+
+            Assert.Equal(
+                FulfilmentCancellationOutcome.Accepted,
+                cancellation.Outcome);
+        }
+
+        await using var readContext =
+            CreateDbContext(
+                connectionString);
+
+        var request =
+            await new EfFulfilmentRequestRepository(
+                    readContext)
+                .GetByOrderIdAsync(
+                    orderId,
+                    cancellationToken);
+
+        Assert.NotNull(
+            request);
+
+        Assert.Equal(
+            FulfilmentRequestStatus.Prepared,
+            request.Status);
+
+        // Requests saved under the old rule were left PartiallyPrepared. The migration moves
+        // them to Prepared so they can still be loaded.
+        await readContext.Database.ExecuteSqlAsync(
+            $"UPDATE fulfilment.requests SET status = 1 WHERE order_id = {orderId}",
+            cancellationToken);
+
+        var migrator =
+            readContext.GetService<IMigrator>();
+
+        await migrator.MigrateAsync(
+            "AddFulfilmentCancelledStatus",
+            cancellationToken: cancellationToken);
+
+        await migrator.MigrateAsync(
+            cancellationToken: cancellationToken);
+
+        await using var migratedContext =
+            CreateDbContext(
+                connectionString);
+
+        var migrated =
+            await new EfFulfilmentRequestRepository(
+                    migratedContext)
+                .GetByOrderIdAsync(
+                    orderId,
+                    cancellationToken);
+
+        Assert.Equal(
+            FulfilmentRequestStatus.Prepared,
+            migrated?.Status);
     }
 
     [Fact]

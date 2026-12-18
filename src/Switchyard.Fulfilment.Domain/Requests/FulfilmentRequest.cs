@@ -977,9 +977,12 @@ public sealed class FulfilmentRequest
             return FulfilmentRequestStatus.Pending;
         }
 
+        // Cancelled units will never be prepared, so a request is fully prepared once every
+        // unit that is still wanted has been prepared.
         if (materialized.All(
                 line =>
-                    line.PreparedQuantity ==
+                    line.PreparedQuantity +
+                    line.CancelledQuantity ==
                     line.Quantity))
         {
             return FulfilmentRequestStatus.Prepared;
