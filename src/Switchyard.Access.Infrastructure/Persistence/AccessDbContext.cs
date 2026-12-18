@@ -30,7 +30,7 @@ public sealed class AccessDbContext : DbContext
         session.Property(record => record.CreatedAtUtc).HasColumnName("created_at_utc").IsRequired();
         session.Property(record => record.ExpiresAtUtc).HasColumnName("expires_at_utc").IsRequired();
         session.HasIndex(record => record.TokenHash).IsUnique().HasDatabaseName("ux_demo_sessions_token_hash");
-        // Supports removing expired sessions once cleanup is scheduled.
+        // The Worker's cleanup removes expired sessions in expiry order.
         session.HasIndex(record => record.ExpiresAtUtc).HasDatabaseName("ix_demo_sessions_expires_at_utc");
     }
 }

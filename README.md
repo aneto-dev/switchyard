@@ -258,7 +258,7 @@ POST /api/demo-sessions        ->  { "token": "...", "expiresAtUtc": "..." }
 Authorization: DemoSession <token>
 ```
 
-The token is random, valid for 24 hours and stored only as a SHA-256 hash in the Access context's `access.demo_sessions` table. Orders placed with a session record `demo:<session id>` as their owner, and idempotency keys are scoped to that owner. Session creation is rate limited per client address and checkout per session; both limits are configurable under `RateLimits`. `apps/customer-web` starts a session at first checkout and keeps the token in an httpOnly cookie, so browser JavaScript never sees it. See the implementation notes in ADR-0005.
+The token is random, valid for 24 hours and stored only as a SHA-256 hash in the Access context's `access.demo_sessions` table. Orders placed with a session record `demo:<session id>` as their owner, and idempotency keys are scoped to that owner. Session creation is rate limited per client address and checkout per session; both limits are configurable under `RateLimits`. `apps/customer-web` starts a session at first checkout and keeps the token in an httpOnly cookie, so browser JavaScript never sees it. The Worker deletes expired sessions in batches (`SWITCHYARD_DEMO_SESSION_CLEANUP_BATCH_SIZE`, default 500, every `SWITCHYARD_DEMO_SESSION_CLEANUP_POLL_MINUTES`, default 15), so it now needs `SWITCHYARD_ACCESS_CONNECTION_STRING`. Orders a session placed keep its owner reference; cleaning up that demo data is not done yet. See the implementation notes in ADR-0005.
 
 ## Customer orders
 

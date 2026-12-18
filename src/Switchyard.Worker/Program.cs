@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Switchyard.Access.Infrastructure.Persistence;
 using Switchyard.Fulfilment.Infrastructure.Persistence;
 using Switchyard.Inventory.Application.Reservations;
 using Switchyard.Inventory.Infrastructure.Persistence;
@@ -36,6 +37,21 @@ var fulfilmentConnectionString = GetRequiredSetting(
 var returnsConnectionString = GetRequiredSetting(
     builder.Configuration["SWITCHYARD_RETURNS_CONNECTION_STRING"],
     "SWITCHYARD_RETURNS_CONNECTION_STRING");
+
+var accessConnectionString = GetRequiredSetting(
+    builder.Configuration["SWITCHYARD_ACCESS_CONNECTION_STRING"],
+    "SWITCHYARD_ACCESS_CONNECTION_STRING");
+
+var demoSessionCleanupOptions = new DemoSessionCleanupOptions(
+    GetPositiveInt(
+        builder.Configuration["SWITCHYARD_DEMO_SESSION_CLEANUP_BATCH_SIZE"],
+        500,
+        "SWITCHYARD_DEMO_SESSION_CLEANUP_BATCH_SIZE"),
+    TimeSpan.FromMinutes(
+        GetPositiveInt(
+            builder.Configuration["SWITCHYARD_DEMO_SESSION_CLEANUP_POLL_MINUTES"],
+            15,
+            "SWITCHYARD_DEMO_SESSION_CLEANUP_POLL_MINUTES")));
 
 var serviceBusOptions = new ServiceBusTransportOptions(
     builder.Configuration["SWITCHYARD_SERVICEBUS_TOPIC"] ?? "switchyard-events",
@@ -309,7 +325,13 @@ builder.Services.AddDbContextFactory<ReturnsDbContext>(
         options.UseNpgsql(
             returnsConnectionString));
 
+builder.Services.AddDbContextFactory<AccessDbContext>(
+    options =>
+        options.UseNpgsql(
+            accessConnectionString));
+
 builder.Services.AddSingleton(serviceBusOptions);
+builder.Services.AddSingleton(demoSessionCleanupOptions);
 builder.Services.AddSingleton(orderingOutboxOptions);
 builder.Services.AddSingleton(inventoryOutboxOptions);
 builder.Services.AddSingleton(paymentsOutboxOptions);
@@ -550,6 +572,7 @@ builder.Services.AddHostedService<PaymentsSettlementReconciliationWorker>();
 builder.Services.AddHostedService<PaymentsRefundExecutionWorker>();
 builder.Services.AddHostedService<PaymentsRefundReconciliationWorker>();
 builder.Services.AddHostedService<ServiceBusSubscriptionWorker>();
+builder.Services.AddHostedService<DemoSessionCleanupWorker>();
 
 await builder.Build().RunAsync();
 

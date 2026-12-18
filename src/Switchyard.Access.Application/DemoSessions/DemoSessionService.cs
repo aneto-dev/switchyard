@@ -47,6 +47,15 @@ public sealed class DemoSessionService
         return session is not null && session.ExpiresAtUtc > _timeProvider.GetUtcNow() ? session : null;
     }
 
+    // An expired session can never authenticate again, so it is removed as soon as it expires. Orders
+    // it placed keep their owner reference; only the session's token hash goes.
+    public Task<int> RemoveExpiredAsync(int batchSize, CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(batchSize);
+
+        return _store.DeleteExpiredAsync(_timeProvider.GetUtcNow(), batchSize, cancellationToken);
+    }
+
     private static string Hash(string token) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token))).ToLowerInvariant();
 }
