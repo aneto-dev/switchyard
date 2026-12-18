@@ -65,6 +65,17 @@ All notable Switchyard changes will be recorded here.
 - A duplicate payment authorisation request that committed between the store's decision and order checks was rejected as a conflict instead of being replayed.
 - A fulfilment request whose remaining units were cancelled after the rest were prepared now shows Prepared instead of Partially prepared; a migration corrects requests already saved that way.
 
+## [0.8.0] - 2026-12-18
+
+### Added
+
+- Customer shop: catalogue browsing, basket and catalogue-priced checkout, backed by demo catalogue and stock seeds.
+- Demo sessions that own orders, with customer order pages, return requests and cancellation before preparation.
+- Operations order view with placement, payment, fulfilment, return and refund state, plus Ordering outbox delivery visibility.
+- Operations fulfilment and return actions as idempotent intent commands with disabled-action reasons.
+- Whole-order cancellation workflow across Fulfilment, Ordering, Inventory and Payments.
+- Dispatched stock leaving Inventory, and Worker cleanup of expired demo sessions.
+
 ## [0.7.0] - 2026-11-19
 
 ### Added
