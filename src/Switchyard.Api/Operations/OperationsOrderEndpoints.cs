@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Http.HttpResults;
 using Switchyard.Fulfilment.Application.Operations;
 using Switchyard.Ordering.Application.Operations;
+using Switchyard.Ordering.Application.Placement;
 using Switchyard.Ordering.Domain.Orders;
 using Switchyard.Returns.Application.Operations;
 
@@ -33,28 +34,12 @@ public static class OperationsOrderEndpoints
     }
 
     private static async Task<Results<Ok<OperationsOrderSummaryResponse[]>, ValidationProblem>> ListOrdersAsync(
-        string? status, string? orderNumber, int? limit, IOperationsOrderQueries queries,
+        string? status, string? placementState, string? orderNumber, int? limit, IOperationsOrderQueries queries,
         CancellationToken cancellationToken)
     {
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
-        OrderStatus? statusFilter = null;
-
-        if (!string.IsNullOrWhiteSpace(status))
-        {
-            // Match names only: Enum.TryParse would also accept numbers and comma-separated flags.
-            var name = Enum.GetNames<OrderStatus>()
-                           .FirstOrDefault(candidate => string.Equals(
-                               candidate, status.Trim(), StringComparison.OrdinalIgnoreCase));
-
-            if (name is not null)
-            {
-                statusFilter = Enum.Parse<OrderStatus>(name);
-            }
-            else
-            {
-                errors["status"] = [$"Status must be one of: {string.Join(", ", Enum.GetNames<OrderStatus>())}."];
-            }
-        }
+        var statusFilter = ParseFilter<OrderStatus>(status, "status", "Status", errors);
+        var placementFilter = ParseFilter<OrderPlacementState>(placementState, "placementState", "Placement state", errors);
 
         if (orderNumber is not null && orderNumber.Trim().Length > MaxOrderNumberLength)
         {
@@ -74,7 +59,7 @@ public static class OperationsOrderEndpoints
         }
 
         var orders = await queries.ListRecentAsync(
-            new OperationsOrderListFilter(statusFilter, orderNumber, resolvedLimit),
+            new OperationsOrderListFilter(statusFilter, orderNumber, resolvedLimit, placementFilter),
             cancellationToken);
 
         var response = orders.Select(order => new OperationsOrderSummaryResponse(
@@ -86,7 +71,8 @@ public static class OperationsOrderEndpoints
                                  order.Currency,
                                  order.LineCount,
                                  order.CreatedAtUtc,
-                                 order.PlacementUpdatedAtUtc))
+                                 order.PlacementUpdatedAtUtc,
+                                 order.UndeliveredMessageCount))
                              .ToArray();
 
         return TypedResults.Ok(response);
@@ -254,6 +240,47 @@ public static class OperationsOrderEndpoints
             order.CreatedAtUtc,
             placement,
             payment,
-            lines));
+            lines,
+            order.Messages.Select(message => new OperationsOrderMessageResponse(
+                                  message.MessageId,
+                                  message.MessageType,
+                                  Delivery(message),
+                                  message.OccurredAtUtc,
+                                  message.PublishedAtUtc,
+                                  message.DeliveryAttemptCount,
+                                  message.LastAttemptAtUtc,
+                                  message.PublishedAtUtc is null ? message.AvailableAtUtc : null,
+                                  message.LastError))
+                          .ToArray()));
+    }
+
+    private static string Delivery(OperationsOrderMessage message) => message switch
+    {
+        { PublishedAtUtc: not null } => "Published",
+        { DeliveryAttemptCount: > 0 } => "Retrying",
+        _ => "Pending"
+    };
+
+    // Matches names only: Enum.TryParse would also accept numbers and comma-separated flags.
+    private static TEnum? ParseFilter<TEnum>(
+        string? value, string field, string label, Dictionary<string, string[]> errors)
+        where TEnum : struct, Enum
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        var name = Enum.GetNames<TEnum>()
+                       .FirstOrDefault(candidate => string.Equals(
+                           candidate, value.Trim(), StringComparison.OrdinalIgnoreCase));
+
+        if (name is null)
+        {
+            errors[field] = [$"{label} must be one of: {string.Join(", ", Enum.GetNames<TEnum>())}."];
+            return null;
+        }
+
+        return Enum.Parse<TEnum>(name);
     }
 }

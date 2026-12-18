@@ -12,7 +12,8 @@ public sealed record OperationsOrderDetail(
     DateTimeOffset CreatedAtUtc,
     OperationsOrderPlacement? Placement,
     OperationsOrderPayment? Payment,
-    IReadOnlyList<OperationsOrderLine> Lines);
+    IReadOnlyList<OperationsOrderLine> Lines,
+    IReadOnlyList<OperationsOrderMessage> Messages);
 
 public sealed record OperationsOrderPlacement(
     OrderPlacementState State,
@@ -48,3 +49,16 @@ public sealed record OperationsOrderLine(
     Guid? ReservationRequestId,
     Guid? ReservationId,
     DateTimeOffset? ReservationExpiresAtUtc);
+
+// A message Ordering wrote to its outbox for the order, oldest first. Unpublished with attempts
+// means the relay is retrying; AvailableAtUtc is when it will try next and LastError says why the
+// last attempt failed.
+public sealed record OperationsOrderMessage(
+    Guid MessageId,
+    string MessageType,
+    DateTimeOffset OccurredAtUtc,
+    DateTimeOffset? PublishedAtUtc,
+    int DeliveryAttemptCount,
+    DateTimeOffset? LastAttemptAtUtc,
+    DateTimeOffset AvailableAtUtc,
+    string? LastError);

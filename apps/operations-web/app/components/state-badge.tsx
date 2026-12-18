@@ -7,6 +7,7 @@ const attentionStates = new Set([
   "Indeterminate",
   "CompensatingInventory",
   "AwaitingRelease",
+  "Retrying",
 ]);
 const failedStates = new Set(["Failed", "Rejected", "Expired", "NotApplied"]);
 const settledStates = new Set([
@@ -19,6 +20,7 @@ const settledStates = new Set([
   "Delivered",
   "Received",
   "Succeeded",
+  "Published",
 ]);
 
 function toneFor(state: string): string {

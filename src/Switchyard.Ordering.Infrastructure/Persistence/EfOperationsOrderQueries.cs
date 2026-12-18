@@ -30,6 +30,12 @@ public sealed class EfOperationsOrderQueries : IOperationsOrderQueries
             orders = orders.Where(order => order.Status == status);
         }
 
+        if (filter.PlacementState is { } placementState)
+        {
+            orders = orders.Where(order => _dbContext.OrderPlacementProcesses.Any(
+                process => process.OrderId == order.Id && process.State == placementState));
+        }
+
         if (!string.IsNullOrWhiteSpace(filter.OrderNumber))
         {
             var orderNumber = filter.OrderNumber.Trim().ToUpperInvariant();
@@ -56,7 +62,9 @@ public sealed class EfOperationsOrderQueries : IOperationsOrderQueries
                 PlacementUpdatedAtUtc = _dbContext.OrderPlacementProcesses
                     .Where(process => process.OrderId == order.Id)
                     .Select(process => (DateTimeOffset?)process.UpdatedAtUtc)
-                    .FirstOrDefault()
+                    .FirstOrDefault(),
+                UndeliveredMessageCount = _dbContext.OutboxMessages
+                    .Count(message => message.CorrelationId == order.Id && message.PublishedAtUtc == null)
             })
             .ToListAsync(cancellationToken);
 
@@ -69,7 +77,8 @@ public sealed class EfOperationsOrderQueries : IOperationsOrderQueries
                        row.Currency,
                        row.LineCount,
                        row.CreatedAtUtc,
-                       row.PlacementUpdatedAtUtc))
+                       row.PlacementUpdatedAtUtc,
+                       row.UndeliveredMessageCount))
                    .ToArray();
     }
 
@@ -110,6 +119,23 @@ public sealed class EfOperationsOrderQueries : IOperationsOrderQueries
                 candidate.OutcomeAtUtc,
                 candidate.RecordedAtUtc))
             .SingleOrDefaultAsync(cancellationToken);
+
+        // Every message Ordering writes for an order is correlated with the order ID.
+        var messages = await _dbContext.OutboxMessages
+            .AsNoTracking()
+            .Where(message => message.CorrelationId == orderId)
+            .OrderBy(message => message.OccurredAtUtc)
+            .ThenBy(message => message.MessageId)
+            .Select(message => new OperationsOrderMessage(
+                message.MessageId,
+                message.MessageType,
+                message.OccurredAtUtc,
+                message.PublishedAtUtc,
+                message.DeliveryAttemptCount,
+                message.LastAttemptAtUtc,
+                message.AvailableAtUtc,
+                message.LastError))
+            .ToListAsync(cancellationToken);
 
         var placementLines = process?.Lines.ToDictionary(line => line.OrderLineId)
                              ?? new Dictionary<Guid, OrderPlacementLineRecord>();
@@ -152,6 +178,7 @@ public sealed class EfOperationsOrderQueries : IOperationsOrderQueries
             order.CreatedAtUtc,
             placement,
             payment,
-            lines);
+            lines,
+            messages);
     }
 }

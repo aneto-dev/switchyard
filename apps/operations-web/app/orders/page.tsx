@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { StateBadge } from "@/app/components/state-badge";
-import { formatDateTime, formatMoney } from "@/lib/format";
+import { formatDateTime, formatMoney, humanise } from "@/lib/format";
 import {
   listOrders,
   OperationsApiError,
   orderStatuses,
+  placementStates,
   type OrderStatus,
   type OrderSummary,
+  type PlacementState,
 } from "@/lib/operations-api";
 
 export const metadata: Metadata = { title: "Orders" };
@@ -25,16 +27,21 @@ function parseStatus(value: string | undefined): OrderStatus | undefined {
   return orderStatuses.find((status) => status === value);
 }
 
+function parsePlacementState(value: string | undefined): PlacementState | undefined {
+  return placementStates.find((state) => state === value);
+}
+
 export default async function OrdersPage({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
   const status = parseStatus(single(params.status));
+  const placementState = parsePlacementState(single(params.placementState));
   const orderNumber = single(params.orderNumber);
 
   let orders: OrderSummary[] = [];
   let error: string | null = null;
 
   try {
-    orders = await listOrders({ status, orderNumber });
+    orders = await listOrders({ status, placementState, orderNumber });
   } catch (exception) {
     if (!(exception instanceof OperationsApiError)) {
       throw exception;
@@ -43,7 +50,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Searc
     error = exception.message;
   }
 
-  const filtered = Boolean(status || orderNumber);
+  const filtered = Boolean(status || placementState || orderNumber);
 
   return (
     <div className="space-y-6">
@@ -76,6 +83,21 @@ export default async function OrdersPage({ searchParams }: { searchParams: Searc
             {orderStatuses.map((option) => (
               <option key={option} value={option}>
                 {option}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 text-xs text-[var(--muted)]">
+          Placement stage
+          <select
+            name="placementState"
+            defaultValue={placementState ?? ""}
+            className="w-48 rounded-md border border-[var(--border)] bg-black/20 px-3 py-2 text-sm text-[var(--text)]"
+          >
+            <option value="">All stages</option>
+            {placementStates.map((option) => (
+              <option key={option} value={option}>
+                {humanise(option)}
               </option>
             ))}
           </select>
@@ -113,6 +135,9 @@ export default async function OrdersPage({ searchParams }: { searchParams: Searc
                 <th className="px-4 py-3 text-right font-medium">Total</th>
                 <th className="px-4 py-3 font-medium">Placed</th>
                 <th className="px-4 py-3 font-medium">Placement updated</th>
+                <th className="px-4 py-3 text-right font-medium" title="Ordering messages not yet published">
+                  Undelivered
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border)]">
@@ -135,6 +160,13 @@ export default async function OrdersPage({ searchParams }: { searchParams: Searc
                   </td>
                   <td className="px-4 py-3 text-[var(--muted)]">{formatDateTime(order.createdAtUtc)}</td>
                   <td className="px-4 py-3 text-[var(--muted)]">{formatDateTime(order.placementUpdatedAtUtc)}</td>
+                  <td className="px-4 py-3 text-right tabular-nums">
+                    {order.undeliveredMessageCount > 0 ? (
+                      <span className="text-amber-200">{order.undeliveredMessageCount}</span>
+                    ) : (
+                      <span className="text-[var(--muted)]">—</span>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
