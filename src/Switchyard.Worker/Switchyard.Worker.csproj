@@ -5,6 +5,8 @@
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\Switchyard.Access.Application\Switchyard.Access.Application.csproj" />
+    <ProjectReference Include="..\Switchyard.Access.Infrastructure\Switchyard.Access.Infrastructure.csproj" />
     <ProjectReference Include="..\Switchyard.Fulfilment.Application\Switchyard.Fulfilment.Application.csproj" />
     <ProjectReference Include="..\Switchyard.Fulfilment.Infrastructure\Switchyard.Fulfilment.Infrastructure.csproj" />
     <ProjectReference Include="..\Switchyard.IntegrationContracts\Switchyard.IntegrationContracts.csproj" />

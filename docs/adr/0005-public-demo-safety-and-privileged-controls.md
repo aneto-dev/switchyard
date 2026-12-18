@@ -48,7 +48,7 @@ Added in v0.8 (2026-11). These record how the decision is implemented; the decis
 - Customer Web keeps the token in an httpOnly cookie and forwards it server-side, so browser JavaScript never sees it and the API never relies on cookies.
 - Session creation is rate limited per client address and checkout per session.
 - Idempotency keys are scoped to the owner, so another session reusing a key gets a conflict instead of a replay of someone else's order.
-- Expired sessions are rejected but not yet removed; cleanup of expired sessions and their demo data is still to come.
+- Expired sessions are rejected immediately, and the Worker deletes them in batches every 15 minutes. Orders and other demo data a session created keep its owner reference and are not cleaned up yet.
 
 ## Rejected alternatives
 

@@ -37,4 +37,24 @@ public sealed class EfDemoSessionStore : IDemoSessionStore
             ? null
             : new DemoSession(record.Id, record.TokenHash, record.CreatedAtUtc, record.ExpiresAtUtc);
     }
+
+    public Task<int> DeleteExpiredAsync(
+        DateTimeOffset expiredAtOrBeforeUtc, int batchSize, CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(batchSize);
+
+        // Batched through the expiry index; SKIP LOCKED lets concurrent workers share the backlog.
+        return _dbContext.Database.ExecuteSqlInterpolatedAsync(
+            $"""
+            DELETE FROM access.demo_sessions
+            WHERE id IN (
+                SELECT id
+                FROM access.demo_sessions
+                WHERE expires_at_utc <= {expiredAtOrBeforeUtc}
+                ORDER BY expires_at_utc
+                LIMIT {batchSize}
+                FOR UPDATE SKIP LOCKED)
+            """,
+            cancellationToken);
+    }
 }

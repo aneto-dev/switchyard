@@ -55,6 +55,7 @@ All notable Switchyard changes will be recorded here.
 - Whole-order cancellation workflow: Fulfilment cancels an order before anything is prepared and publishes `fulfilment.event.order-cancelled.v1`; Ordering then marks the order Cancelled, releases its reservations with reason Cancellation and sends `payments.command.void.v1`, which Payments executes and reconciles like a capture.
 - Customer order cancellation: owner-only, idempotent and rate-limited, with a Cancelled status and a Cancel order button on the customer order page while nothing has been prepared.
 - Operations order list filters by placement stage and shows undelivered Ordering messages per order; the order detail lists Ordering's outbox messages with delivery state, attempts, next attempt and last error.
+- Expired demo sessions are deleted in batches by the Worker, which now requires `SWITCHYARD_ACCESS_CONNECTION_STRING`.
 
 ### Fixed
 
