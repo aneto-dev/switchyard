@@ -33,7 +33,8 @@ public sealed class EfPaymentsOutboxStore : IOutboxStore
                 LockToken = null,
                 LockedUntilUtc = null,
                 PublishedAtUtc = null,
-                LastError = null
+                LastError = null,
+                TraceParent = message.TraceParent ?? MessagingTelemetry.CurrentTraceParent
             },
             cancellationToken);
     }
@@ -248,6 +249,9 @@ public sealed class EfPaymentsOutboxStore : IOutboxStore
             record.PayloadJson,
             record.OccurredAtUtc,
             record.CorrelationId,
-            record.CausationId);
+            record.CausationId)
+        {
+            TraceParent = record.TraceParent
+        };
     }
 }

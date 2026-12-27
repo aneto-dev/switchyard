@@ -33,6 +33,11 @@ public sealed class ServiceBusMessageTransport : IMessageTransport
                 causationId.ToString("D", CultureInfo.InvariantCulture);
         }
 
+        if ((MessagingTelemetry.CurrentTraceParent ?? message.TraceParent) is string traceParent)
+        {
+            serviceBusMessage.ApplicationProperties[ServiceBusMessageEnvelopeMapper.TraceParentProperty] = traceParent;
+        }
+
         return _sender.SendMessageAsync(serviceBusMessage, cancellationToken);
     }
 }

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using Azure.Messaging.ServiceBus;
 
@@ -5,6 +6,8 @@ namespace Switchyard.Messaging.ServiceBus;
 
 public static class ServiceBusMessageEnvelopeMapper
 {
+    internal const string TraceParentProperty = "traceparent";
+
     private const string OccurredAtUtcProperty = "occurredAtUtc";
     private const string CausationIdProperty = "causationId";
 
@@ -47,7 +50,10 @@ public static class ServiceBusMessageEnvelopeMapper
                 message.Body.ToString(),
                 occurredAtUtc,
                 correlationId,
-                causationId);
+                causationId)
+            {
+                TraceParent = ParseTraceParent(message)
+            };
         }
         catch (ArgumentException exception)
         {
@@ -98,6 +104,14 @@ public static class ServiceBusMessageEnvelopeMapper
 
         return causationId;
     }
+
+    // Diagnostic only, so unlike the other properties a bad value is ignored, not rejected.
+    private static string? ParseTraceParent(ServiceBusReceivedMessage message) =>
+        message.ApplicationProperties.TryGetValue(TraceParentProperty, out var value) &&
+        value is string { Length: 55 } traceParent &&
+        ActivityContext.TryParse(traceParent, traceState: null, out _)
+            ? traceParent
+            : null;
 
     private static Guid ParseRequiredGuid(
         string? value,

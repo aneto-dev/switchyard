@@ -32,6 +32,16 @@ Observability export failure must not roll back valid business work.
 - Public portfolio evidence must come from real execution.
 - Logs/traces must follow the security redaction rules.
 
+## Implementation notes
+
+Added in v0.9 (2026-12). These record how the decision is implemented; the decision itself is unchanged.
+
+- Telemetry is exported over OTLP only when an endpoint is configured. Export runs in the background and never takes part in a transaction.
+- Outbox rows store the `traceparent` of the work that wrote them. It is diagnostic: it is not part of the message's identity, and a bad value is ignored.
+- Message, correlation and causation IDs are span attributes, never metric labels. Failed spans record the exception type, not its message.
+- Database spans are kept only inside a trace that started with real work, so Worker polling is not traced.
+- Reconciliation starts a new trace that shares the correlation ID; it is not linked to the original trace yet.
+
 ## Rejected alternatives
 
 - Business audit history stored only in logs.

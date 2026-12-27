@@ -77,4 +77,8 @@ public sealed record IntegrationMessageEnvelope
     public Guid CorrelationId { get; }
 
     public Guid? CausationId { get; }
+
+    // W3C trace context of the work that produced the message. Diagnostic only: it is not part of
+    // the message's identity and may be missing.
+    public string? TraceParent { get; init; }
 }

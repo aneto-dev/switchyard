@@ -4,6 +4,7 @@
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
     <PackageReference Include="Microsoft.Bcl.Cryptography" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
@@ -15,6 +16,7 @@
     <ProjectReference Include="..\Switchyard.Catalogue.Application\Switchyard.Catalogue.Application.csproj" />
     <ProjectReference Include="..\Switchyard.Catalogue.Infrastructure\Switchyard.Catalogue.Infrastructure.csproj" />
     <ProjectReference Include="..\Switchyard.Messaging\Switchyard.Messaging.csproj" />
+    <ProjectReference Include="..\Switchyard.Observability\Switchyard.Observability.csproj" />
     <ProjectReference Include="..\Switchyard.Ordering.Application\Switchyard.Ordering.Application.csproj" />
     <ProjectReference Include="..\Switchyard.Ordering.Infrastructure\Switchyard.Ordering.Infrastructure.csproj" />
     <ProjectReference Include="..\Switchyard.Fulfilment.Application\Switchyard.Fulfilment.Application.csproj" />

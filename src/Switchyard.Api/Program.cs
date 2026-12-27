@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
+using OpenTelemetry.Trace;
 using Switchyard.Access.Application.DemoSessions;
 using Switchyard.Access.Infrastructure.Persistence;
 using Switchyard.Api.Access;
@@ -18,6 +19,7 @@ using Switchyard.Fulfilment.Application.Operations;
 using Switchyard.Fulfilment.Infrastructure.Persistence;
 using Switchyard.Api.Ordering;
 using Switchyard.Messaging;
+using Switchyard.Observability;
 using Switchyard.Ordering.Application.Customers;
 using Switchyard.Ordering.Application.Operations;
 using Switchyard.Ordering.Application.Orders;
@@ -27,6 +29,9 @@ using Switchyard.Returns.Application.Operations;
 using Switchyard.Returns.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.AddSwitchyardTelemetry("switchyard-api", tracing => tracing.AddAspNetCoreInstrumentation(
+    options => options.Filter = context => !context.Request.Path.StartsWithSegments("/health")));
 
 builder.Services.AddOpenApi();
 builder.Services.AddHealthChecks()
