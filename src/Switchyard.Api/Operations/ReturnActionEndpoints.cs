@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Http.HttpResults;
+using Switchyard.Api.Access;
 using Switchyard.Returns.Application.Operations;
 using Switchyard.Returns.Application.Receipts;
 using Switchyard.Returns.Application.Requests;
@@ -15,8 +16,7 @@ namespace Switchyard.Api.Operations;
 // The action ID becomes the return request or receipt ID, so a repeated click replays.
 public sealed record AuthoriseReturnActionRequest(Guid ActionId, Guid OrderLineId, int Quantity);
 
-// Explicit operator intents over Returns (ADR-0004). Mapped in Development only, with the other
-// operations endpoints, until operations sign-in exists.
+// Explicit operator intents over Returns (ADR-0004).
 public static class ReturnActionEndpoints
 {
     public static IEndpointRouteBuilder MapReturnActionEndpoints(this IEndpointRouteBuilder endpoints)
@@ -24,7 +24,8 @@ public static class ReturnActionEndpoints
         ArgumentNullException.ThrowIfNull(endpoints);
 
         var group = endpoints.MapGroup("/api/operations/orders/{orderId:guid}/returns")
-                             .WithTags("Operations");
+                             .WithTags("Operations")
+                             .RequireAuthorization(OperationsAccess.ActPolicy);
 
         group.MapPost("/requests", AuthoriseAsync).WithName("AuthoriseOperationsReturn");
         group.MapPost("/requests/{returnRequestId:guid}/receipts", ReceiveAsync).WithName("ReceiveOperationsReturn");

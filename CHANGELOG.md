@@ -56,6 +56,7 @@ All notable Switchyard changes will be recorded here.
 - Customer order cancellation: owner-only, idempotent and rate-limited, with a Cancelled status and a Cancel order button on the customer order page while nothing has been prepared.
 - Operations order list filters by placement stage and shows undelivered Ordering messages per order; the order detail lists Ordering's outbox messages with delivery state, attempts, next attempt and last error.
 - Expired demo sessions are deleted in batches by the Worker, which now requires `SWITCHYARD_ACCESS_CONNECTION_STRING`.
+- Operations endpoints require an operator access token with the OperationsReader or OperationsAgent role, and are available outside Development once `OperationsAuth:Authority` and `OperationsAuth:Audience` are set.
 
 ### Fixed
 

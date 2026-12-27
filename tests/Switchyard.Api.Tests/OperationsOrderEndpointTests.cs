@@ -230,7 +230,7 @@ public sealed class OperationsOrderEndpointTests
     [Theory]
     [InlineData("Production")]
     [InlineData("Staging")]
-    public async Task DoesNotExposeOperationsEndpointsOutsideDevelopment(string environment)
+    public async Task DoesNotExposeOperationsEndpointsOutsideDevelopmentWithoutOperationsAuth(string environment)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
 

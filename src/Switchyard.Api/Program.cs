@@ -74,6 +74,7 @@ builder.Services.AddAuthentication(DemoSessionAuthenticationHandler.SchemeName)
                 .AddScheme<AuthenticationSchemeOptions, DemoSessionAuthenticationHandler>(
                     DemoSessionAuthenticationHandler.SchemeName, configureOptions: null);
 builder.Services.AddAuthorization();
+var operationsAccessEnabled = builder.Services.AddOperationsAccess(builder.Configuration, builder.Environment);
 builder.Services.AddPublicDemoRateLimits();
 
 builder.Services.AddOptions<CatalogueDatabaseOptions>()
@@ -168,16 +169,20 @@ app.MapCatalogueEndpoints();
 app.MapCheckoutEndpoints();
 app.MapCustomerOrderEndpoints();
 
-// Only mapped for local development: client-priced order creation trusts the caller's prices,
-// the unscoped order read has no ownership check, and the operations endpoints have no authentication or role checks yet (ADR-0004 operations
-// roles arrive with the security milestone).
+// Without a way to authenticate operators the operations endpoints do not exist.
+if (operationsAccessEnabled)
+{
+    app.MapOperationsOrderEndpoints();
+    app.MapFulfilmentActionEndpoints();
+    app.MapReturnActionEndpoints();
+}
+
+// Only mapped for local development: client-priced order creation trusts the caller's prices, and
+// the unscoped order read has no ownership check.
 if (app.Environment.IsDevelopment())
 {
     app.MapClientPricedOrderCreation();
     app.MapOrderingEndpoints();
-    app.MapOperationsOrderEndpoints();
-    app.MapFulfilmentActionEndpoints();
-    app.MapReturnActionEndpoints();
 }
 
 app.MapHealthChecks("/health/live", new HealthCheckOptions

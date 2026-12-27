@@ -21,7 +21,7 @@ Implemented so far:
 - first Ordering PostgreSQL migration and order-number sequence
 - real PostgreSQL persistence coverage
 - HTTP endpoints for creating and reading orders
-- development-only Operations order list/detail over Ordering-owned placement state
+- Operations order list/detail over Ordering-owned placement state
 - Ordering-side projection of payment authorisation outcomes for the Operations order detail
 - Fulfilment, capture, shipment and cancellation state on the Operations order detail
 - return requests, receipts and refund status on the Operations order detail
@@ -32,6 +32,7 @@ Implemented so far:
 - owner-only customer order list and detail with plain-language status, and My orders pages in customer-web
 - operations fulfilment actions (prepare, pack, dispatch, deliver) with idempotent action IDs and disabled-action reasons
 - operations return actions (authorise per line, receive with refund request) on the same pattern
+- role-protected operations endpoints: OperationsReader can view, OperationsAgent can also act
 - owner-only customer return requests with plain-language return and refund status, and a Return items page in customer-web
 - dispatched stock leaving on-hand and reserved inventory, idempotently per shipment and SKU
 - whole-order cancellation before preparation: stock released and the payment authorisation voided
@@ -202,7 +203,7 @@ For local development, Switchyard includes configuration for the official Azure 
 docker compose -f infrastructure/local/servicebus-emulator.compose.yml up -d
 ```
 
-Set the Ordering, Inventory, Payments, Fulfilment and Returns PostgreSQL connection strings and the local emulator connection string in the Worker process environment, then run:
+Set the Ordering, Inventory, Payments, Fulfilment, Returns and Access PostgreSQL connection strings and the local emulator connection string in the Worker process environment, then run:
 
 ```powershell
 dotnet run --project src/Switchyard.Worker
@@ -360,7 +361,7 @@ POST /api/operations/orders/{orderId}/fulfilment/shipments/{shipmentId}/deliver
 { "actionId": "<new GUID per click>" }
 ```
 
-They call the existing Fulfilment handlers: prepare everything still outstanding, pack prepared units into a shipment, dispatch it (the first dispatch requests payment capture in the same transaction) and mark it delivered (which publishes `shipment-delivered` and opens Returns). The action ID becomes the unit or shipment ID, or the events' causation ID, so a repeated click replays instead of acting twice. The fulfilment view returns every action with whether it is allowed now and, if not, why ("Nothing left to prepare.", "Not dispatched yet."), and operations-web shows disabled buttons with those reasons. An action the state has moved past returns `409`. Like the other operations endpoints, these are Development-only until operations sign-in exists.
+They call the existing Fulfilment handlers: prepare everything still outstanding, pack prepared units into a shipment, dispatch it (the first dispatch requests payment capture in the same transaction) and mark it delivered (which publishes `shipment-delivered` and opens Returns). The action ID becomes the unit or shipment ID, or the events' causation ID, so a repeated click replays instead of acting twice. The fulfilment view returns every action with whether it is allowed now and, if not, why ("Nothing left to prepare.", "Not dispatched yet."), and operations-web shows disabled buttons with those reasons. An action the state has moved past returns `409`.
 
 The returns endpoint follows the same pattern over Returns' own tables: delivered, awaiting-return and returned quantities per line, return requests with their receipts, and the refund status Returns has projected for each receipt. It returns 404 until a shipment for the order has been delivered.
 
@@ -375,7 +376,14 @@ POST /api/operations/orders/{orderId}/returns/requests/{returnRequestId}/receipt
 
 Authorising takes a quantity for one line, up to what was delivered and is not already returned or awaiting return. Receiving records everything still outstanding on the request; the existing Returns handler values it from Returns' commercial snapshot of the order and requests the refund in the same transaction. The action ID becomes the return request or receipt ID, so a repeated click replays. A receipt is refused with `409` until the commercial snapshot has arrived, so nothing is received without a refund amount.
 
-These endpoints have no authentication yet, so the API only maps them in the `Development` environment. Operations roles from ADR-0004 arrive with the v0.9 security milestone.
+Every operations endpoint requires an operator access token (`Authorization: Bearer <token>`) with a role from ADR-0004 in its `roles` claim. `OperationsReader` can use the `GET` endpoints; `OperationsAgent` can also run the actions. A missing or invalid token gets `401`, a token without the right role gets `403`, and demo sessions are never accepted. The API validates tokens against the OIDC provider in these settings, which must be set together:
+
+```text
+OperationsAuth:Authority   https URL of the provider's issuer
+OperationsAuth:Audience    audience the provider puts in tokens for this API
+```
+
+Without them the operations endpoints are not mapped at all, except in `Development`, where every operations request runs as a local agent so `apps/operations-web` works without a provider. operations-web has no sign-in yet and sends no token, so for now it only works against a Development API without `OperationsAuth`.
 
 `apps/operations-web` renders the list at `/orders` and the detail at `/orders/{orderId}`. It calls the API server-side using `SWITCHYARD_API_URL` (default `http://localhost:5000`). The API needs `ConnectionStrings:Ordering`, `ConnectionStrings:Access`, `ConnectionStrings:Fulfilment` and `ConnectionStrings:Returns`, all required at start-up.
 ## Verification
