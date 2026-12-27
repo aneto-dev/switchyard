@@ -36,6 +36,15 @@ Public resource identifiers are opaque/non-sequential but are never treated as a
 - Role claims do not bypass domain rules.
 - Email address is not the ownership key.
 
+## Implementation notes
+
+Added in v0.9 (2026-12). These record how the decision is implemented; the decision itself is unchanged.
+
+- The API validates operator access tokens from the configured OIDC provider (`OperationsAuth`) under their own authentication scheme. Demo sessions and operator tokens are never accepted in place of each other.
+- `OperationsReader` can read. `OperationsAgent` can read and run fulfilment and return actions. `DemoController` and `PlatformAdmin` grant nothing until something needs them.
+- Without a configured provider the operations endpoints do not exist, except in Development, where requests run as a local agent.
+- Operations Web sign-in (the BFF session) is not built yet.
+
 ## Rejected alternatives
 
 - Custom username/password storage.

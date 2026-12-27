@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Http.HttpResults;
+using Switchyard.Api.Access;
 using Switchyard.Fulfilment.Application.Operations;
 using Switchyard.Fulfilment.Application.Shipments;
 using Switchyard.Fulfilment.Application.Units;
@@ -13,8 +14,7 @@ using ActionResult = Microsoft.AspNetCore.Http.HttpResults.Results<
 namespace Switchyard.Api.Operations;
 
 // Explicit operator intents over Fulfilment (ADR-0004), not status edits. The action ID becomes the
-// unit or shipment ID, or the causation ID of the events. Mapped in Development only, with the other
-// operations endpoints, until operations sign-in exists.
+// unit or shipment ID, or the causation ID of the events.
 public static class FulfilmentActionEndpoints
 {
     public static IEndpointRouteBuilder MapFulfilmentActionEndpoints(this IEndpointRouteBuilder endpoints)
@@ -22,7 +22,8 @@ public static class FulfilmentActionEndpoints
         ArgumentNullException.ThrowIfNull(endpoints);
 
         var group = endpoints.MapGroup("/api/operations/orders/{orderId:guid}/fulfilment")
-                             .WithTags("Operations");
+                             .WithTags("Operations")
+                             .RequireAuthorization(OperationsAccess.ActPolicy);
 
         group.MapPost("/prepare", PrepareAsync).WithName("PrepareFulfilment");
         group.MapPost("/shipments", PackAsync).WithName("PackFulfilmentShipment");

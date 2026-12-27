@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Http.HttpResults;
+using Switchyard.Api.Access;
 using Switchyard.Fulfilment.Application.Operations;
 using Switchyard.Ordering.Application.Operations;
 using Switchyard.Ordering.Application.Placement;
@@ -16,7 +17,8 @@ public static class OperationsOrderEndpoints
         ArgumentNullException.ThrowIfNull(endpoints);
 
         var group = endpoints.MapGroup("/api/operations/orders")
-                             .WithTags("Operations");
+                             .WithTags("Operations")
+                             .RequireAuthorization(OperationsAccess.ReadPolicy);
 
         group.MapGet(string.Empty, ListOrdersAsync)
              .WithName("ListOperationsOrders");
