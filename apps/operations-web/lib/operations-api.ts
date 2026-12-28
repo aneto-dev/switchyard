@@ -1,5 +1,7 @@
+import { requireOperator } from "@/lib/auth/session";
+
 // Server-side client for the Switchyard operations API. Only server components import this,
-// so the API base URL never reaches the browser.
+// so the API base URL and the operator's access token never reach the browser.
 
 export const orderStatuses = ["Pending", "Confirmed", "Failed", "Cancelled"] as const;
 
@@ -211,17 +213,36 @@ export class OperationsApiError extends Error {}
 
 const apiBaseUrl = process.env.SWITCHYARD_API_URL ?? "http://localhost:5000";
 
+// Pages and actions check for a session first, so they can send the operator back to where they
+// were. This is the check that nothing can skip.
+async function authorization(): Promise<Record<string, string>> {
+  const operator = await requireOperator("/orders");
+
+  return operator ? { Authorization: `Bearer ${operator.accessToken}` } : {};
+}
+
 async function getJson<T>(path: string): Promise<T | null> {
+  const headers = await authorization();
   let response: Response;
 
   try {
-    response = await fetch(new URL(path, apiBaseUrl), { cache: "no-store" });
+    response = await fetch(new URL(path, apiBaseUrl), { headers, cache: "no-store" });
   } catch {
     throw new OperationsApiError(`Could not reach the Switchyard API at ${apiBaseUrl}.`);
   }
 
   if (response.status === 404) {
     return null;
+  }
+
+  if (response.status === 401) {
+    throw new OperationsApiError(
+      "The Switchyard API did not accept this sign-in. Sign out and in again. If that does not help, the API and this site are set up for different sign-in providers.",
+    );
+  }
+
+  if (response.status === 403) {
+    throw new OperationsApiError("Your account does not have an operations role. Ask an administrator to assign one.");
   }
 
   if (!response.ok) {
@@ -249,10 +270,10 @@ export async function listOrders(filter: OrderListFilter): Promise<OrderSummary[
   const suffix = query.size > 0 ? `?${query}` : "";
   const orders = await getJson<OrderSummary[]>(`/api/operations/orders${suffix}`);
 
-  // A 404 here means the API is not running in Development, where these routes are mapped.
+  // The API leaves these routes out when it cannot authenticate operators.
   if (orders === null) {
     throw new OperationsApiError(
-      "The operations endpoints are not available. They are only mapped when the API runs in Development.",
+      "The operations endpoints are not available. The API needs OperationsAuth settings unless it runs in Development.",
     );
   }
 
@@ -281,11 +302,14 @@ const actionPaths: Record<FulfilmentActionKind, (shipmentId: string | null) => s
 };
 
 // "rejected" means the API refused the action because the state moved on (another operator, a
-// cancellation); the reloaded page shows the current state and reasons.
-async function postAction(path: string, body: Record<string, unknown>): Promise<"done" | "rejected"> {
+// cancellation); the reloaded page shows the current state and reasons. "forbidden" means the
+// operator's role can only view.
+export type ActionOutcome = "done" | "rejected" | "forbidden";
+
+async function postAction(path: string, body: Record<string, unknown>): Promise<ActionOutcome> {
   const response = await fetch(new URL(path, apiBaseUrl), {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...(await authorization()) },
     body: JSON.stringify(body),
     cache: "no-store",
   });
@@ -298,6 +322,10 @@ async function postAction(path: string, body: Record<string, unknown>): Promise<
     return "rejected";
   }
 
+  if (response.status === 403) {
+    return "forbidden";
+  }
+
   throw new OperationsApiError(`The action failed with status ${response.status}.`);
 }
 
@@ -306,7 +334,7 @@ export function runFulfilmentAction(
   kind: FulfilmentActionKind,
   shipmentId: string | null,
   actionId: string,
-): Promise<"done" | "rejected"> {
+): Promise<ActionOutcome> {
   return postAction(
     `/api/operations/orders/${encodeURIComponent(orderId)}/fulfilment/${actionPaths[kind](shipmentId)}`,
     { actionId },
@@ -318,7 +346,7 @@ export function authoriseReturn(
   orderLineId: string,
   quantity: number,
   actionId: string,
-): Promise<"done" | "rejected"> {
+): Promise<ActionOutcome> {
   return postAction(`/api/operations/orders/${encodeURIComponent(orderId)}/returns/requests`, {
     actionId,
     orderLineId,
@@ -326,7 +354,7 @@ export function authoriseReturn(
   });
 }
 
-export function receiveReturn(orderId: string, returnRequestId: string, actionId: string): Promise<"done" | "rejected"> {
+export function receiveReturn(orderId: string, returnRequestId: string, actionId: string): Promise<ActionOutcome> {
   return postAction(
     `/api/operations/orders/${encodeURIComponent(orderId)}/returns/requests/${encodeURIComponent(returnRequestId)}/receipts`,
     { actionId },

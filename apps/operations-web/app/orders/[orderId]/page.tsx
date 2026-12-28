@@ -4,7 +4,8 @@ import { notFound } from "next/navigation";
 import { Field, Identifier } from "@/app/components/detail-fields";
 import { StateBadge } from "@/app/components/state-badge";
 import { formatDateTime, formatMoney, humanise } from "@/lib/format";
-import { getOrder, getOrderFulfilment, getOrderReturns } from "@/lib/operations-api";
+import { requireOperator } from "@/lib/auth/session";
+import { getOrder, getOrderFulfilment, getOrderReturns, OperationsApiError } from "@/lib/operations-api";
 import { FulfilmentSection } from "./fulfilment-section";
 import { ReturnsSection } from "./returns-section";
 
@@ -23,12 +24,28 @@ export default async function OrderPage({ params, searchParams }: { params: Para
     notFound();
   }
 
+  await requireOperator(`/orders/${orderId}`);
+
   // Each context answers from its own data; fetching in parallel keeps the page to one round trip.
-  const [order, fulfilment, returns] = await Promise.all([
-    getOrder(orderId),
-    getOrderFulfilment(orderId),
-    getOrderReturns(orderId),
-  ]);
+  const result = await Promise.all([getOrder(orderId), getOrderFulfilment(orderId), getOrderReturns(orderId)]).catch(
+    (exception: unknown) => {
+      if (exception instanceof OperationsApiError) {
+        return exception;
+      }
+
+      throw exception;
+    },
+  );
+
+  if (result instanceof OperationsApiError) {
+    return (
+      <p role="alert" className="rounded-md border border-rose-400/40 bg-rose-400/10 px-4 py-3 text-sm text-rose-100">
+        {result.message}
+      </p>
+    );
+  }
+
+  const [order, fulfilment, returns] = result;
 
   if (!order) {
     notFound();
@@ -198,6 +215,12 @@ export default async function OrderPage({ params, searchParams }: { params: Para
       {notice === "action-rejected" ? (
         <p role="status" className="rounded-md border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-sm text-amber-100">
           That action wasn&apos;t applied because the order had already moved on. The page shows its current state.
+        </p>
+      ) : null}
+
+      {notice === "action-forbidden" ? (
+        <p role="status" className="rounded-md border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-sm text-amber-100">
+          That action wasn&apos;t applied because your role can view orders but not act on them.
         </p>
       ) : null}
 

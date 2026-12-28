@@ -1,7 +1,14 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { authoriseReturn, receiveReturn, runFulfilmentAction, type FulfilmentActionKind } from "@/lib/operations-api";
+import { requireOperator } from "@/lib/auth/session";
+import {
+  authoriseReturn,
+  receiveReturn,
+  runFulfilmentAction,
+  type ActionOutcome,
+  type FulfilmentActionKind,
+} from "@/lib/operations-api";
 
 const guidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const kinds: FulfilmentActionKind[] = ["Prepare", "Pack", "Dispatch", "Deliver"];
@@ -16,11 +23,12 @@ export async function performFulfilmentAction(formData: FormData): Promise<void>
     redirect("/orders");
   }
 
+  await requireOperator(`/orders/${orderId}`);
   afterAction(orderId, await runFulfilmentAction(orderId, kind, shipmentId, actionId));
 }
 
-function afterAction(orderId: string, outcome: "done" | "rejected"): never {
-  redirect(outcome === "done" ? `/orders/${orderId}` : `/orders/${orderId}?notice=action-rejected`);
+function afterAction(orderId: string, outcome: ActionOutcome): never {
+  redirect(outcome === "done" ? `/orders/${orderId}` : `/orders/${orderId}?notice=action-${outcome}`);
 }
 
 export async function performAuthoriseReturn(formData: FormData): Promise<void> {
@@ -33,6 +41,7 @@ export async function performAuthoriseReturn(formData: FormData): Promise<void> 
     redirect("/orders");
   }
 
+  await requireOperator(`/orders/${orderId}`);
   afterAction(orderId, await authoriseReturn(orderId, orderLineId, quantity, actionId));
 }
 
@@ -45,5 +54,6 @@ export async function performReceiveReturn(formData: FormData): Promise<void> {
     redirect("/orders");
   }
 
+  await requireOperator(`/orders/${orderId}`);
   afterAction(orderId, await receiveReturn(orderId, returnRequestId, actionId));
 }

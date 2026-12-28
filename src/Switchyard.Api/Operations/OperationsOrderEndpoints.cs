@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Switchyard.Api.Access;
 using Switchyard.Fulfilment.Application.Operations;
@@ -11,6 +12,7 @@ namespace Switchyard.Api.Operations;
 public static class OperationsOrderEndpoints
 {
     private const int MaxOrderNumberLength = 32;
+    private const string ViewOnlyReason = "Your role can view orders but not act on them.";
 
     public static IEndpointRouteBuilder MapOperationsOrderEndpoints(this IEndpointRouteBuilder endpoints)
     {
@@ -83,7 +85,7 @@ public static class OperationsOrderEndpoints
     // Read from Fulfilment's own tables. 404 means Fulfilment has not accepted the order yet,
     // which is normal until the order is confirmed.
     private static async Task<Results<Ok<OperationsFulfilmentResponse>, NotFound>> GetFulfilmentAsync(
-        Guid orderId, IOperationsFulfilmentQueries queries, CancellationToken cancellationToken)
+        Guid orderId, ClaimsPrincipal user, IOperationsFulfilmentQueries queries, CancellationToken cancellationToken)
     {
         var fulfilment = await queries.GetByOrderIdAsync(orderId, cancellationToken);
 
@@ -91,6 +93,8 @@ public static class OperationsOrderEndpoints
         {
             return TypedResults.NotFound();
         }
+
+        var canAct = user.IsInRole(OperationsRoles.Agent);
 
         return TypedResults.Ok(new OperationsFulfilmentResponse(
             fulfilment.OrderId,
@@ -128,14 +132,14 @@ public static class OperationsOrderEndpoints
             fulfilment.Actions.Select(action => new OperationsFulfilmentActionResponse(
                                   action.Kind.ToString(),
                                   action.ShipmentId,
-                                  action.Enabled,
-                                  action.DisabledReason))
+                                  canAct && action.Enabled,
+                                  canAct ? action.DisabledReason : ViewOnlyReason))
                               .ToArray()));
     }
 
     // Read from Returns' own tables. 404 means no shipment for the order has been delivered yet.
     private static async Task<Results<Ok<OperationsReturnsResponse>, NotFound>> GetReturnsAsync(
-        Guid orderId, IOperationsReturnsQueries queries, CancellationToken cancellationToken)
+        Guid orderId, ClaimsPrincipal user, IOperationsReturnsQueries queries, CancellationToken cancellationToken)
     {
         var returns = await queries.GetByOrderIdAsync(orderId, cancellationToken);
 
@@ -143,6 +147,8 @@ public static class OperationsOrderEndpoints
         {
             return TypedResults.NotFound();
         }
+
+        var canAct = user.IsInRole(OperationsRoles.Agent);
 
         return TypedResults.Ok(new OperationsReturnsResponse(
             returns.OrderId,
@@ -182,8 +188,8 @@ public static class OperationsOrderEndpoints
                                action.OrderLineId,
                                action.ReturnRequestId,
                                action.Quantity,
-                               action.Enabled,
-                               action.DisabledReason))
+                               canAct && action.Enabled,
+                               canAct ? action.DisabledReason : ViewOnlyReason))
                            .ToArray()));
     }
 

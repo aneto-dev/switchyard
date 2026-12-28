@@ -91,3 +91,6 @@ jobs:
 
       - name: Build
         run: npm run build:web
+
+      - name: Test
+        run: npm run test:web

@@ -57,6 +57,7 @@ All notable Switchyard changes will be recorded here.
 - Operations order list filters by placement stage and shows undelivered Ordering messages per order; the order detail lists Ordering's outbox messages with delivery state, attempts, next attempt and last error.
 - Expired demo sessions are deleted in batches by the Worker, which now requires `SWITCHYARD_ACCESS_CONNECTION_STRING`.
 - Operations endpoints require an operator access token with the OperationsReader or OperationsAgent role, and are available outside Development once `OperationsAuth:Authority` and `OperationsAuth:Audience` are set.
+- Operator sign-in on operations-web through an OIDC provider, with an encrypted session cookie and the access token sent to the API from the server. A production build needs the `SWITCHYARD_OPERATIONS_*` settings to start.
 - OpenTelemetry traces, metrics and logs from the API and Worker, exported when `OTEL_EXPORTER_OTLP_ENDPOINT` is set. Every outbox stores trace context, so one trace follows an order across contexts; this adds a `trace_parent` column in Ordering, Inventory, Payments, Fulfilment and Returns.
 
 ### Fixed
