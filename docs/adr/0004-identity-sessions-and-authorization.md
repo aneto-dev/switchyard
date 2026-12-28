@@ -43,7 +43,10 @@ Added in v0.9 (2026-12). These record how the decision is implemented; the decis
 - The API validates operator access tokens from the configured OIDC provider (`OperationsAuth`) under their own authentication scheme. Demo sessions and operator tokens are never accepted in place of each other.
 - `OperationsReader` can read. `OperationsAgent` can read and run fulfilment and return actions. `DemoController` and `PlatformAdmin` grant nothing until something needs them.
 - Without a configured provider the operations endpoints do not exist, except in Development, where requests run as a local agent.
-- Operations Web sign-in (the BFF session) is not built yet.
+- Operations Web signs operators in with Authorization Code and PKCE. Its session is an encrypted, HttpOnly, `SameSite=Lax` cookie holding the access token, so there is no session store to run. Signing out clears the browser's cookie; a copied cookie would stay valid until the token inside it expires.
+- There is no refresh token. The session ends with the access token, so a removed role stops working within one token lifetime and operators sign in again when it runs out.
+- State changes are server actions, which Next.js only accepts from the site's own origin; `SameSite=Lax` keeps the cookie off cross-site posts as well.
+- The API decides what a role can do. The site only shows the reasons it returns.
 
 ## Rejected alternatives
 

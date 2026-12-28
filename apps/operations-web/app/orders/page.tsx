@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { StateBadge } from "@/app/components/state-badge";
+import { requireOperator } from "@/lib/auth/session";
 import { formatDateTime, formatMoney, humanise } from "@/lib/format";
 import {
   listOrders,
@@ -36,6 +37,11 @@ export default async function OrdersPage({ searchParams }: { searchParams: Searc
   const status = parseStatus(single(params.status));
   const placementState = parsePlacementState(single(params.placementState));
   const orderNumber = single(params.orderNumber);
+
+  const filters = new URLSearchParams(
+    Object.entries({ status, placementState, orderNumber }).filter((entry): entry is [string, string] => Boolean(entry[1])),
+  );
+  await requireOperator(filters.size > 0 ? `/orders?${filters}` : "/orders");
 
   let orders: OrderSummary[] = [];
   let error: string | null = null;

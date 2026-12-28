@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
@@ -17,6 +18,9 @@ using Switchyard.Api.Access;
 using Switchyard.Api.Catalogue;
 using Switchyard.Api.Operations;
 using Switchyard.Api.Ordering;
+using Switchyard.Fulfilment.Application.Operations;
+using Switchyard.Fulfilment.Domain.Requests;
+using Switchyard.Returns.Application.Operations;
 using static Switchyard.Api.Tests.CheckoutEndpointTests;
 
 namespace Switchyard.Api.Tests;
@@ -62,6 +66,33 @@ public sealed class OperationsAccessTests
         Assert.Equal(
             HttpStatusCode.Unauthorized,
             await SendAsync(client, HttpMethod.Get, "/api/customer/orders", new("Bearer", agent), cancellationToken));
+    }
+
+    [Fact]
+    public async Task OnlyAgentsAreOfferedActions()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var order = new OneActionableOrder();
+
+        using var application = CreateApplication(UnusedConnectionString).WithWebHostBuilder(
+            builder => builder.ConfigureTestServices(services =>
+            {
+                services.AddSingleton<IOperationsFulfilmentQueries>(order);
+                services.AddSingleton<IOperationsReturnsQueries>(order);
+            }));
+        using var client = application.CreateClient();
+
+        foreach (var resource in new[] { "fulfilment", "returns" })
+        {
+            var path = $"/api/operations/orders/{Guid.NewGuid():D}/{resource}";
+            var forReader = await ReadActionsAsync(client, path, CreateToken(OperationsRoles.Reader), cancellationToken);
+            var forAgent = await ReadActionsAsync(client, path, CreateToken(OperationsRoles.Agent), cancellationToken);
+
+            Assert.Contains(forAgent, action => action is { Enabled: true, DisabledReason: null });
+            Assert.Equal(forAgent.Length, forReader.Length);
+            Assert.All(forReader, action =>
+                Assert.Equal(new OfferedAction(false, "Your role can view orders but not act on them."), action));
+        }
     }
 
     [Fact]
@@ -141,6 +172,17 @@ public sealed class OperationsAccessTests
         var exception = Assert.Throws<InvalidOperationException>(() => application.CreateClient());
 
         Assert.Contains("OperationsAuth:Authority", exception.Message, StringComparison.Ordinal);
+    }
+
+    private static async Task<OfferedAction[]> ReadActionsAsync(
+        HttpClient client, string path, string token, CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        request.Headers.Authorization = Bearer(token);
+        using var response = await client.SendAsync(request, cancellationToken);
+        response.EnsureSuccessStatusCode();
+
+        return (await response.Content.ReadFromJsonAsync<OfferedActions>(cancellationToken))!.Actions;
     }
 
     private static string[] ActionPaths()
@@ -234,4 +276,23 @@ public sealed class OperationsAccessTests
                     });
                 });
             });
+
+    private sealed record OfferedActions(OfferedAction[] Actions);
+
+    private sealed record OfferedAction(bool Enabled, string? DisabledReason);
+
+    // One item still to prepare, and one delivered item that can be returned.
+    private sealed class OneActionableOrder : IOperationsFulfilmentQueries, IOperationsReturnsQueries
+    {
+        Task<OperationsFulfilmentView?> IOperationsFulfilmentQueries.GetByOrderIdAsync(
+            Guid orderId, CancellationToken cancellationToken) =>
+            Task.FromResult<OperationsFulfilmentView?>(new(
+                orderId, FulfilmentRequestStatus.Pending, DateTimeOffset.UtcNow, Guid.NewGuid(),
+                new(FulfilmentPaymentCaptureStatus.NotRequested, null, null, null, null),
+                [new(Guid.NewGuid(), "PUMP-001", "Pump", 1, 0, 0)], [], [], []));
+
+        Task<OperationsReturnsView?> IOperationsReturnsQueries.GetByOrderIdAsync(
+            Guid orderId, CancellationToken cancellationToken) =>
+            Task.FromResult<OperationsReturnsView?>(new(orderId, [new(Guid.NewGuid(), 1, 0, 0)], []));
+    }
 }

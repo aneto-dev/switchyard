@@ -33,6 +33,7 @@ Implemented so far:
 - operations fulfilment actions (prepare, pack, dispatch, deliver) with idempotent action IDs and disabled-action reasons
 - operations return actions (authorise per line, receive with refund request) on the same pattern
 - role-protected operations endpoints: OperationsReader can view, OperationsAgent can also act
+- operator sign-in on operations-web with Authorization Code and PKCE, keeping tokens out of the browser
 - OpenTelemetry traces, metrics and logs from the API and Worker, with one trace following an order across messages
 - owner-only customer return requests with plain-language return and refund status, and a Return items page in customer-web
 - dispatched stock leaving on-hand and reserved inventory, idempotently per shipment and SKU
@@ -397,7 +398,9 @@ OperationsAuth:Authority   https URL of the provider's issuer
 OperationsAuth:Audience    audience the provider puts in tokens for this API
 ```
 
-Without them the operations endpoints are not mapped at all, except in `Development`, where every operations request runs as a local agent so `apps/operations-web` works without a provider. operations-web has no sign-in yet and sends no token, so for now it only works against a Development API without `OperationsAuth`.
+Without them the operations endpoints are not mapped at all, except in `Development`, where every operations request runs as a local agent so `apps/operations-web` works without a provider.
+
+Operators sign in to `apps/operations-web` through the same provider, and it sends their access token to the API from the server. Someone who can only view sees the actions disabled with the reason. [Operator sign-in](docs/security/operator-sign-in.md) lists the settings and what to register. With none of them set, `npm run dev:operations` runs without sign-in against a Development API; a production build refuses to start.
 
 `apps/operations-web` renders the list at `/orders` and the detail at `/orders/{orderId}`. It calls the API server-side using `SWITCHYARD_API_URL` (default `http://localhost:5000`). The API needs `ConnectionStrings:Ordering`, `ConnectionStrings:Access`, `ConnectionStrings:Fulfilment` and `ConnectionStrings:Returns`, all required at start-up.
 ## Verification
