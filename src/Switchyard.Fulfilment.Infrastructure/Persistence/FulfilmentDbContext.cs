@@ -524,6 +524,10 @@ public sealed class FulfilmentDbContext : DbContext
               .HasColumnName("last_error")
               .HasMaxLength(200);
 
+        outbox.Property(record => record.TraceParent)
+              .HasColumnName("trace_parent")
+              .HasMaxLength(55);
+
         outbox.HasIndex(
                 record => new
                 {

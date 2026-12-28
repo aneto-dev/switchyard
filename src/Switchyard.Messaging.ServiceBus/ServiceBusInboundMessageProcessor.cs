@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Azure.Messaging.ServiceBus;
 using Microsoft.Extensions.Logging;
 
@@ -51,9 +52,12 @@ public sealed partial class ServiceBusInboundMessageProcessor
             return;
         }
 
+        using var activity = MessagingTelemetry.StartConsume(
+            message, _options.SubscriptionName, args.Message.DeliveryCount);
+
         try
         {
-            await _consumer.ConsumeAsync(message, args.CancellationToken);
+            await ConsumeAsync(activity, message, args.CancellationToken);
         }
         catch (OperationCanceledException)
             when (args.CancellationToken.IsCancellationRequested)
@@ -144,6 +148,28 @@ public sealed partial class ServiceBusInboundMessageProcessor
         await args.CompleteMessageAsync(
             args.Message,
             args.CancellationToken);
+    }
+
+    private async Task ConsumeAsync(
+        Activity? activity, IntegrationMessageEnvelope message, CancellationToken cancellationToken)
+    {
+        var startedAt = Stopwatch.GetTimestamp();
+
+        try
+        {
+            await _consumer.ConsumeAsync(message, cancellationToken);
+        }
+        catch (Exception exception)
+            when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            MessagingTelemetry.RecordConsumed(
+                activity, message, _options.SubscriptionName, Stopwatch.GetElapsedTime(startedAt), exception);
+
+            throw;
+        }
+
+        MessagingTelemetry.RecordConsumed(
+            activity, message, _options.SubscriptionName, Stopwatch.GetElapsedTime(startedAt), exception: null);
     }
 
     private TimeSpan CalculateRetryDelay(int deliveryCount)

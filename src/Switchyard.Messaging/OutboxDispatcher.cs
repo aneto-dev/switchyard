@@ -34,6 +34,8 @@ public sealed class OutboxDispatcher
 
         foreach (var item in claimed)
         {
+            using var activity = MessagingTelemetry.StartPublish(item);
+
             try
             {
                 await _transport.PublishAsync(item.Message, cancellationToken);
@@ -54,6 +56,7 @@ public sealed class OutboxDispatcher
                     exception.GetType().Name,
                     cancellationToken);
 
+                MessagingTelemetry.RecordPublishFailed(activity, item.Message, exception);
                 failed++;
                 continue;
             }
@@ -61,12 +64,15 @@ public sealed class OutboxDispatcher
             // A successful provider publish and a failed outbox acknowledgement is the
             // at-least-once crash window. Do not convert it into a transport failure:
             // leave the lease intact so expiry can make the message claimable again.
+            var publishedAtUtc = _timeProvider.GetUtcNow();
+
             await _store.MarkPublishedAsync(
                 item.Message.MessageId,
                 item.LockToken,
-                _timeProvider.GetUtcNow(),
+                publishedAtUtc,
                 cancellationToken);
 
+            MessagingTelemetry.RecordPublished(item.Message, publishedAtUtc);
             published++;
         }
 

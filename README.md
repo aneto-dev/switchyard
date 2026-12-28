@@ -33,6 +33,7 @@ Implemented so far:
 - operations fulfilment actions (prepare, pack, dispatch, deliver) with idempotent action IDs and disabled-action reasons
 - operations return actions (authorise per line, receive with refund request) on the same pattern
 - role-protected operations endpoints: OperationsReader can view, OperationsAgent can also act
+- OpenTelemetry traces, metrics and logs from the API and Worker, with one trace following an order across messages
 - owner-only customer return requests with plain-language return and refund status, and a Return items page in customer-web
 - dispatched stock leaving on-hand and reserved inventory, idempotently per shipment and SKU
 - whole-order cancellation before preparation: stock released and the payment authorisation voided
@@ -156,7 +157,7 @@ See the [Architecture overview](docs/architecture/overview.md), [Context map](do
 - Docker Compose
 - GitHub Actions and CodeQL
 
-Azure Service Bus, OpenTelemetry, Azure Container Apps and Terraform are introduced when the corresponding behaviour needs them.
+Azure Container Apps and Terraform are introduced when the corresponding behaviour needs them.
 
 ## Prerequisites
 
@@ -334,6 +335,19 @@ Database migrations remain explicit deployment work. The API does not migrate th
 
 `/health/live` stays process-only while `/health/ready` checks the Ordering, Catalogue and Access PostgreSQL dependencies.
 
+## Traces, metrics and logs
+
+The API and Worker export OpenTelemetry traces, metrics and logs over OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, and nothing otherwise. To look at them locally, start the viewer, set the variable for both processes and open `http://localhost:18888`:
+
+```text
+docker compose -f infrastructure/local/telemetry.compose.yml up -d
+OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317
+```
+
+A checkout is one trace across both processes. Each outbox row stores the W3C `traceparent` of the work that wrote it, the relay publishes it as a Service Bus property, and the consumer continues it, so later messages join the same trace. A missing or malformed value starts a new trace and never affects the message. Reconciliation loops and operator actions start their own traces; the correlation ID, on every message span, ties them to the order. Worker database polling is left out because it would bury everything else.
+
+Switchyard's own metrics are `switchyard.outbox.attempts` (published or failed), `switchyard.outbox.delay` (written to published) and `switchyard.message.consume.duration` (completed, retried or dead-lettered). Their labels are message type, subscription and outcome only, never IDs (ADR-0006).
+
 ## Operations order view
 
 The first v0.8 slice gives operators a read-only view of orders and where each one is in the placement workflow. It reads Ordering-owned data only.
@@ -405,6 +419,7 @@ src/
   Switchyard.IntegrationContracts/
   Switchyard.Messaging/
   Switchyard.Messaging.ServiceBus/
+  Switchyard.Observability/
   Switchyard.Worker/
   Switchyard.Access.Application/
   Switchyard.Access.Infrastructure/

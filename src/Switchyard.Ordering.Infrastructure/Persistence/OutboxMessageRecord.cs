@@ -27,4 +27,6 @@ internal sealed class OutboxMessageRecord
     public DateTimeOffset? PublishedAtUtc { get; set; }
 
     public string? LastError { get; set; }
+
+    public string? TraceParent { get; set; }
 }

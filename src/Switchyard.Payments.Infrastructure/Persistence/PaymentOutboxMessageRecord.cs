@@ -15,4 +15,5 @@ internal sealed class PaymentOutboxMessageRecord
     public DateTimeOffset? LockedUntilUtc { get; set; }
     public DateTimeOffset? PublishedAtUtc { get; set; }
     public string? LastError { get; set; }
+    public string? TraceParent { get; set; }
 }

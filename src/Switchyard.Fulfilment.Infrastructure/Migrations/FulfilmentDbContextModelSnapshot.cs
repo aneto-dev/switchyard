@@ -165,6 +165,11 @@ partial class FulfilmentDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("published_at_utc");
 
+                b.Property<string>("TraceParent")
+                    .HasMaxLength(55)
+                    .HasColumnType("character varying(55)")
+                    .HasColumnName("trace_parent");
+
                 b.HasKey("MessageId")
                     .HasName(
                         "pk_fulfilment_outbox_messages");

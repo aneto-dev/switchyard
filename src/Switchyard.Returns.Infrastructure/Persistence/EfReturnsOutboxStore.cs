@@ -32,7 +32,8 @@ public sealed class EfReturnsOutboxStore : IOutboxStore
                 CorrelationId = message.CorrelationId,
                 CausationId = message.CausationId,
                 AvailableAtUtc = message.OccurredAtUtc,
-                DeliveryAttemptCount = 0
+                DeliveryAttemptCount = 0,
+                TraceParent = message.TraceParent ?? MessagingTelemetry.CurrentTraceParent
             },
             cancellationToken);
     }
@@ -247,5 +248,8 @@ public sealed class EfReturnsOutboxStore : IOutboxStore
             record.PayloadJson,
             record.OccurredAtUtc,
             record.CorrelationId,
-            record.CausationId);
+            record.CausationId)
+        {
+            TraceParent = record.TraceParent
+        };
 }

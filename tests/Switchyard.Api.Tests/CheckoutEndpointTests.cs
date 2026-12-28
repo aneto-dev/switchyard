@@ -252,6 +252,30 @@ public sealed class CheckoutEndpointTests
         return session.Token;
     }
 
+    [Fact]
+    public async Task MessagesFromACheckoutCarryItsTrace()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        await using var postgres = await StartSeededPostgresAsync(cancellationToken);
+        using var application = CreateApplication(postgres.GetConnectionString());
+        using var client = application.CreateClient();
+        var session = await StartSessionAsync(client, cancellationToken);
+        client.DefaultRequestHeaders.Add("traceparent", "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01");
+
+        using var response = await PostCheckoutAsync(
+            client, session, "traced", [new { skuCode = "PUMP-001", quantity = 1 }], cancellationToken);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        // The accepted event and the reservation command for the only line.
+        Assert.Equal(2L, await QueryScalarAsync<long>(
+            postgres.GetConnectionString(),
+            "SELECT count(*) FROM ordering.outbox_messages WHERE trace_parent LIKE '00-0af7651916cd43dd8448eb211c80319c-%';",
+            cancellationToken));
+        Assert.Equal(2L, await QueryScalarAsync<long>(
+            postgres.GetConnectionString(), "SELECT count(*) FROM ordering.outbox_messages;", cancellationToken));
+    }
+
     internal static async Task<HttpResponseMessage> PostCheckoutAsync(
         HttpClient client, string? token, string key, object[] lines, CancellationToken cancellationToken)
     {

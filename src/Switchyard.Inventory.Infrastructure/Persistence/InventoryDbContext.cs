@@ -192,6 +192,9 @@ public sealed class InventoryDbContext : DbContext
         outbox.Property(record => record.LastError)
               .HasColumnName("last_error")
               .HasMaxLength(200);
+        outbox.Property(record => record.TraceParent)
+              .HasColumnName("trace_parent")
+              .HasMaxLength(55);
         outbox.HasIndex(record => new
         {
             record.AvailableAtUtc,

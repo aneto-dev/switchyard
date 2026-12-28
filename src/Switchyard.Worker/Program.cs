@@ -9,6 +9,7 @@ using Switchyard.Inventory.Application.Reservations;
 using Switchyard.Inventory.Infrastructure.Persistence;
 using Switchyard.Messaging;
 using Switchyard.Messaging.ServiceBus;
+using Switchyard.Observability;
 using Switchyard.Ordering.Infrastructure.Persistence;
 using Switchyard.Payments.Application.Ports;
 using Switchyard.Payments.Infrastructure.Persistence;
@@ -17,6 +18,8 @@ using Switchyard.Returns.Infrastructure.Persistence;
 using Switchyard.Worker;
 
 var builder = Host.CreateApplicationBuilder(args);
+
+builder.AddSwitchyardTelemetry("switchyard-worker");
 
 var orderingConnectionString = GetRequiredSetting(
     builder.Configuration["SWITCHYARD_ORDERING_CONNECTION_STRING"],
