@@ -7,6 +7,7 @@ using Switchyard.Fulfilment.Application.Units;
 using Switchyard.Fulfilment.Domain.Requests;
 using Switchyard.Fulfilment.Infrastructure.Persistence;
 using Switchyard.Ordering.Application.Customers;
+using Switchyard.Ordering.Application.Operations;
 using Switchyard.Ordering.Domain.Orders;
 using Switchyard.Returns.Application.Operations;
 using Switchyard.Returns.Application.Requests;
@@ -51,6 +52,10 @@ public sealed record CustomerCancellationResponse(bool Replayed);
 
 public sealed record CustomerCancellationRejectedResponse(string Reason);
 
+public sealed record CustomerOrderTimelineResponse(IReadOnlyList<CustomerTimelineEntryResponse> Steps);
+
+public sealed record CustomerTimelineEntryResponse(string Step, string Status, DateTimeOffset? OccurredAtUtc);
+
 public sealed record CustomerShipmentResponse(int ItemQuantity, DateTimeOffset? DispatchedAtUtc, DateTimeOffset? DeliveredAtUtc);
 
 public static class CustomerOrderEndpoints
@@ -68,6 +73,7 @@ public static class CustomerOrderEndpoints
 
         group.MapGet(string.Empty, ListAsync).WithName("ListCustomerOrders");
         group.MapGet("/{orderId:guid}", GetAsync).WithName("GetCustomerOrder");
+        group.MapGet("/{orderId:guid}/timeline", GetTimelineAsync).WithName("GetCustomerOrderTimeline");
         group.MapPost("/{orderId:guid}/returns", RequestReturnAsync)
              .WithName("RequestCustomerReturn")
              .RequireRateLimiting(RateLimiting.ReturnRequestPolicy);
@@ -159,6 +165,29 @@ public static class CustomerOrderEndpoints
                                           request.RequestedAtUtc))
                                       .ToArray(),
             fulfilmentView is not null && IsCancellable(fulfilmentView)));
+    }
+
+    // Reads the same per-context views as Operations, after the ownership check, and returns only the
+    // curated steps.
+    private static async Task<Results<Ok<CustomerOrderTimelineResponse>, NotFound>> GetTimelineAsync(
+        Guid orderId, ClaimsPrincipal user, ICustomerOrderQueries orders, IOperationsOrderQueries placement,
+        IOperationsFulfilmentQueries fulfilment, IOperationsReturnsQueries returns, CancellationToken cancellationToken)
+    {
+        if (await orders.GetAsync(OwnerOf(user), orderId, cancellationToken) is null ||
+            await placement.GetAsync(orderId, cancellationToken) is not { } order)
+        {
+            return TypedResults.NotFound();
+        }
+
+        var steps = CustomerOrderTimeline.Build(
+            order,
+            await fulfilment.GetByOrderIdAsync(orderId, cancellationToken),
+            await returns.GetByOrderIdAsync(orderId, cancellationToken));
+
+        return TypedResults.Ok(new CustomerOrderTimelineResponse(
+            steps.Select(entry => new CustomerTimelineEntryResponse(
+                             entry.Step.ToString(), entry.Status.ToString(), entry.OccurredAtUtc))
+                 .ToArray()));
     }
 
     // The whole order is cancelled while nothing has been prepared. Fulfilment takes the decision

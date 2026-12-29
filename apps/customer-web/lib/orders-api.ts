@@ -83,6 +83,34 @@ export function getMyOrder(orderId: string): Promise<OrdersResult<CustomerOrder>
   return getForSession<CustomerOrder>(`/api/customer/orders/${encodeURIComponent(orderId)}`);
 }
 
+export type TimelineStep =
+  | "OrderPlaced"
+  | "StockReserved"
+  | "PaymentAuthorised"
+  | "OrderConfirmed"
+  | "Packed"
+  | "Dispatched"
+  | "PaymentTaken"
+  | "Delivered"
+  | "OrderCancelled"
+  | "StockReleaseRequested"
+  | "PaymentReleaseRequested"
+  | "OrderNotCompleted"
+  | "ReturnRequested"
+  | "ReturnReceived"
+  | "Refunded";
+
+// InProgress is waiting for one of the services, Waiting for a person.
+export type TimelineEntry = {
+  step: TimelineStep;
+  status: "Done" | "InProgress" | "Waiting" | "Problem";
+  occurredAtUtc: string | null;
+};
+
+export function getMyOrderTimeline(orderId: string): Promise<OrdersResult<{ steps: TimelineEntry[] }>> {
+  return getForSession<{ steps: TimelineEntry[] }>(`/api/customer/orders/${encodeURIComponent(orderId)}/timeline`);
+}
+
 export type ReturnRequestResult = "requested" | "rejected" | "noSession" | "notFound";
 
 // Must run inside a server action. The request ID comes from the form, so submitting it twice

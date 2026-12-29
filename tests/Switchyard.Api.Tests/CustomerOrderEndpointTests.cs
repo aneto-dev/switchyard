@@ -32,6 +32,14 @@ public sealed class CustomerOrderEndpointTests
         var own = await GetAsync<OrderView>(client, alice, $"/api/customer/orders/{aliceFirst:D}", cancellationToken);
         Assert.Equal("Helmet (Medium)", Assert.Single(own.Lines).ProductName);
 
+        // The timeline follows the same ownership rule and exposes nothing beyond the steps.
+        using var timeline = await SendAsync(client, alice, $"/api/customer/orders/{aliceFirst:D}/timeline", cancellationToken);
+        using var foreignTimeline = await SendAsync(client, bob, $"/api/customer/orders/{aliceFirst:D}/timeline", cancellationToken);
+        Assert.Matches(
+            """^\{"steps":\[\{"step":"OrderPlaced","status":"Done","occurredAtUtc":"[^"]+"\},\{"step":"StockReserved","status":"InProgress","occurredAtUtc":null\}\]\}$""",
+            await timeline.Content.ReadAsStringAsync(cancellationToken));
+        Assert.Equal(HttpStatusCode.NotFound, foreignTimeline.StatusCode);
+
         // Another session's order looks exactly like one that does not exist.
         using var foreign = await SendAsync(client, bob, $"/api/customer/orders/{aliceFirst:D}", cancellationToken);
         using var missing = await SendAsync(client, bob, $"/api/customer/orders/{Guid.NewGuid():D}", cancellationToken);

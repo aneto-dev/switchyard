@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { formatMoney } from "@/lib/format";
 import {
   getMyOrder,
+  getMyOrderTimeline,
   problemExplanations,
   returnStateExplanations,
   returnStateLabels,
@@ -11,6 +12,7 @@ import {
 } from "@/lib/orders-api";
 import { OrderStateBadge } from "../order-state-badge";
 import { submitCancellation } from "./actions";
+import { OrderTimeline } from "./order-timeline";
 
 export const metadata: Metadata = { title: "Order" };
 
@@ -32,7 +34,7 @@ export default async function MyOrderPage({ params, searchParams }: { params: Pa
     notFound();
   }
 
-  const result = await getMyOrder(orderId);
+  const [result, timeline] = await Promise.all([getMyOrder(orderId), getMyOrderTimeline(orderId)]);
 
   // Someone else's order, an unknown ID and an expired session all look the same here.
   if (result.kind !== "ok") {
@@ -168,6 +170,8 @@ export default async function MyOrderPage({ params, searchParams }: { params: Pa
           )}
         </section>
       ) : null}
+
+      {timeline.kind === "ok" ? <OrderTimeline steps={timeline.value.steps} /> : null}
     </div>
   );
 }
