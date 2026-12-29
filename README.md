@@ -293,6 +293,15 @@ Authorization: DemoSession <token>
 
 Ownership is checked first, as for returns. The request ID becomes Fulfilment's cancellation ID, so a repeated submit replays. Cancelling an order that is still being placed, has failed, is already cancelled, or has started being prepared is a `409` with a reason; Fulfilment takes the final decision under its row lock, so a customer and an operator acting at the same moment cannot both win. The order shows as Cancelled as soon as Fulfilment accepts, before Ordering has released the stock and voided the payment. The order detail returns `canCancel`, and customer-web shows a **Cancel order** button while it is true. Requests are rate-limited per session (`RateLimits:CancellationsPerMinute`, default 10).
 
+The order page also shows how the system handled the order, step by step:
+
+```text
+GET /api/customer/orders/{orderId}/timeline
+Authorization: DemoSession <token>
+```
+
+Each step has a name, a status (`Done`, `InProgress` while a service is working, `Waiting` for a person, or `Problem`) and the time it happened, or `null` when it has not happened yet or no context recorded a time. The steps come from what Ordering, Fulfilment and Returns already store, after the same ownership check, and leave out message contents, identifiers, provider references and errors (ADR-0005). customer-web explains them under **Behind the scenes** and refreshes the page while a service is working, for up to two minutes without a change.
+
 ## Basket and checkout
 
 ```text
