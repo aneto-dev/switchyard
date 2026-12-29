@@ -1,4 +1,5 @@
-import type { TimelineEntry, TimelineStep } from "@/lib/orders-api";
+import type { DemoStep, OrderTimelineView, TimelineEntry, TimelineStep } from "@/lib/orders-api";
+import { submitDemoStep } from "./actions";
 import { RefreshWhileWorking } from "./refresh-while-working";
 
 type Copy = { service: string; done: string; pending: string; problem?: string; detail: string };
@@ -102,6 +103,13 @@ const copy: Record<TimelineStep, Copy> = {
   },
 };
 
+const demoStepCopy: Record<DemoStep, { button: string; explanation: string }> = {
+  Pack: { button: "Pack the items", explanation: "Your order is waiting for someone to pack it." },
+  Dispatch: { button: "Dispatch the shipment", explanation: "The items are packed and waiting to be sent." },
+  Deliver: { button: "Mark as delivered", explanation: "The shipment is on its way." },
+  ReceiveReturn: { button: "Receive the return", explanation: "Your return is waiting to arrive back at the warehouse." },
+};
+
 const markers: Record<TimelineEntry["status"], string> = {
   Done: "border-emerald-400 bg-emerald-400",
   InProgress: "animate-pulse border-sky-300 bg-sky-300 motion-reduce:animate-none",
@@ -117,11 +125,13 @@ function title({ step, status }: TimelineEntry): string {
   return status === "Done" ? done : status === "Problem" ? (problem ?? done) : pending;
 }
 
-export function OrderTimeline({ steps }: { steps: TimelineEntry[] }) {
-  const working = steps.some((entry) => entry.status === "InProgress");
+type Props = { orderId: string; timeline: OrderTimelineView; stepRejected: boolean; waitingForReturns: boolean };
+
+export function OrderTimeline({ orderId, timeline: { steps, nextDemoStep }, stepRejected, waitingForReturns }: Props) {
+  const working = waitingForReturns || steps.some((entry) => entry.status === "InProgress");
 
   return (
-    <section className="space-y-3">
+    <section id="behind-the-scenes" className="scroll-mt-4 space-y-3">
       <div>
         <h2 className="text-lg font-semibold">Behind the scenes</h2>
         <p className="mt-1 text-sm text-[var(--muted)]">
@@ -129,6 +139,34 @@ export function OrderTimeline({ steps }: { steps: TimelineEntry[] }) {
           messages.
         </p>
       </div>
+      {stepRejected ? (
+        <p role="alert" className="rounded-md border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-sm text-amber-100">
+          That step didn&apos;t go through. The order may have moved on already, so check where it is now.
+        </p>
+      ) : null}
+      {nextDemoStep ? (
+        <form
+          action={submitDemoStep}
+          className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-lg border border-sky-400/40 bg-sky-400/10 px-5 py-4 text-sm"
+        >
+          <input type="hidden" name="orderId" value={orderId} />
+          <input type="hidden" name="step" value={nextDemoStep} />
+          {/* A fresh request ID per render: submitting this form twice acts only once. */}
+          <input type="hidden" name="requestId" value={crypto.randomUUID()} />
+          <div className="min-w-60 flex-1 leading-6">
+            <p className="font-medium">{demoStepCopy[nextDemoStep].explanation}</p>
+            <p className="text-[var(--muted)]">
+              This is a demo with no real warehouse, so you can do that part yourself. In a real shop, only staff could.
+            </p>
+          </div>
+          <button
+            type="submit"
+            className="rounded-md bg-sky-300 px-3 py-1.5 font-medium text-slate-950 hover:bg-sky-200"
+          >
+            {demoStepCopy[nextDemoStep].button}
+          </button>
+        </form>
+      ) : null}
       <ol className="rounded-lg border border-[var(--border)] px-5 py-5 text-sm">
         {steps.map((entry, index) => (
           <li key={index} className="relative pb-6 pl-7 last:pb-0">

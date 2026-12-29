@@ -14,7 +14,7 @@ using ActionResult = Microsoft.AspNetCore.Http.HttpResults.Results<
 namespace Switchyard.Api.Operations;
 
 // Explicit operator intents over Fulfilment (ADR-0004), not status edits. The action ID becomes the
-// unit or shipment ID, or the causation ID of the events.
+// unit or shipment ID, or the causation ID of the events. Demo order steps run the same actions.
 public static class FulfilmentActionEndpoints
 {
     public static IEndpointRouteBuilder MapFulfilmentActionEndpoints(this IEndpointRouteBuilder endpoints)
@@ -33,7 +33,7 @@ public static class FulfilmentActionEndpoints
         return endpoints;
     }
 
-    private static Task<ActionResult> PrepareAsync(
+    internal static Task<ActionResult> PrepareAsync(
         Guid orderId, OperationsActionRequest request, IOperationsFulfilmentQueries queries, FulfilmentDbContext dbContext,
         TimeProvider timeProvider, CancellationToken cancellationToken) =>
         RunAsync(orderId, request, queries, async view =>
@@ -61,7 +61,7 @@ public static class FulfilmentActionEndpoints
             return TypedResults.Ok(new OperationsActionResponse(result.Replayed));
         }, cancellationToken);
 
-    private static Task<ActionResult> PackAsync(
+    internal static Task<ActionResult> PackAsync(
         Guid orderId, OperationsActionRequest request, IOperationsFulfilmentQueries queries, FulfilmentDbContext dbContext,
         TimeProvider timeProvider, CancellationToken cancellationToken) =>
         RunAsync(orderId, request, queries, async view =>
@@ -87,7 +87,7 @@ public static class FulfilmentActionEndpoints
             return TypedResults.Ok(new OperationsActionResponse(result.Replayed));
         }, cancellationToken);
 
-    private static Task<ActionResult> DispatchAsync(
+    internal static Task<ActionResult> DispatchAsync(
         Guid orderId, Guid shipmentId, OperationsActionRequest request, IOperationsFulfilmentQueries queries,
         FulfilmentDbContext dbContext, TimeProvider timeProvider, CancellationToken cancellationToken) =>
         RunAsync(orderId, request, queries, async view =>
@@ -114,7 +114,7 @@ public static class FulfilmentActionEndpoints
             return TypedResults.Ok(new OperationsActionResponse(result.Replayed));
         }, cancellationToken);
 
-    private static Task<ActionResult> DeliverAsync(
+    internal static Task<ActionResult> DeliverAsync(
         Guid orderId, Guid shipmentId, OperationsActionRequest request, IOperationsFulfilmentQueries queries,
         FulfilmentDbContext dbContext, TimeProvider timeProvider, CancellationToken cancellationToken) =>
         RunAsync(orderId, request, queries, async view =>

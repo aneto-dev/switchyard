@@ -302,6 +302,16 @@ Authorization: DemoSession <token>
 
 Each step has a name, a status (`Done`, `InProgress` while a service is working, `Waiting` for a person, or `Problem`) and the time it happened, or `null` when it has not happened yet or no context recorded a time. The steps come from what Ordering, Fulfilment and Returns already store, after the same ownership check, and leave out message contents, identifiers, provider references and errors (ADR-0005). customer-web explains them under **Behind the scenes** and refreshes the page while a service is working, for up to two minutes without a change.
 
+In the public demo, a visitor can also play the warehouse for their own order:
+
+```text
+POST /api/customer/orders/{orderId}/demo-steps
+Authorization: DemoSession <token>
+{ "requestId": "<new GUID per form>", "step": "Pack" }
+```
+
+The steps are `Pack`, `Dispatch`, `Deliver` and `ReceiveReturn`. The timeline's `nextDemoStep` names the only one that is possible now, and any other step is a `409`, so a stale page or a repeated click cannot skip ahead or act twice. Each step runs the same action an operator would, and `Pack` prepares and packs everything on the order. The endpoint exists only when `DemoOrderSteps:Enabled` is `true`, which is the default in Development only. Requests are rate-limited per session (`RateLimits:DemoOrderStepsPerMinute`, default 20).
+
 ## Basket and checkout
 
 ```text

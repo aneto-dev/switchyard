@@ -50,6 +50,11 @@ Added in v0.8 (2026-11). These record how the decision is implemented; the decis
 - Idempotency keys are scoped to the owner, so another session reusing a key gets a conflict instead of a replay of someone else's order.
 - Expired sessions are rejected immediately, and the Worker deletes them in batches every 15 minutes. Orders and other demo data a session created keep its owner reference and are not cleaned up yet.
 
+Added in v0.9 (2026-12):
+
+- A DemoSession can read a curated timeline of its own order. It shows named steps, statuses and times, never message contents, identifiers or provider details.
+- When `DemoOrderSteps:Enabled` is set, a DemoSession can stand in for the warehouse on its own order: pack, dispatch, deliver and receive a return. The server decides which single step is possible, and it runs the same Fulfilment and Returns actions as an operator. This gives no access to the operations API, and requests are rate limited per session.
+
 ## Rejected alternatives
 
 - Shared public admin account.

@@ -86,7 +86,7 @@ public static class ReturnActionEndpoints
         }, cancellationToken);
     }
 
-    private static Task<ActionResult> ReceiveAsync(
+    internal static Task<ActionResult> ReceiveAsync(
         Guid orderId, Guid returnRequestId, OperationsActionRequest request, IOperationsReturnsQueries queries,
         ReturnsDbContext dbContext, TimeProvider timeProvider, CancellationToken cancellationToken) =>
         RunAsync(orderId, request.ActionId, [], queries, async view =>

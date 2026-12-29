@@ -107,8 +107,15 @@ export type TimelineEntry = {
   occurredAtUtc: string | null;
 };
 
-export function getMyOrderTimeline(orderId: string): Promise<OrdersResult<{ steps: TimelineEntry[] }>> {
-  return getForSession<{ steps: TimelineEntry[] }>(`/api/customer/orders/${encodeURIComponent(orderId)}/timeline`);
+export const demoSteps = ["Pack", "Dispatch", "Deliver", "ReceiveReturn"] as const;
+
+export type DemoStep = (typeof demoSteps)[number];
+
+// nextDemoStep is null while a service is working, when nothing is left, or when the demo has it turned off.
+export type OrderTimelineView = { steps: TimelineEntry[]; nextDemoStep: DemoStep | null };
+
+export function getMyOrderTimeline(orderId: string): Promise<OrdersResult<OrderTimelineView>> {
+  return getForSession<OrderTimelineView>(`/api/customer/orders/${encodeURIComponent(orderId)}/timeline`);
 }
 
 export type ReturnRequestResult = "requested" | "rejected" | "noSession" | "notFound";
@@ -189,6 +196,43 @@ export async function cancelOrder(orderId: string, requestId: string): Promise<C
   }
 
   throw new Error(`Cancelling the order failed with status ${response.status}.`);
+}
+
+export type DemoStepResult = "taken" | "rejected" | "noSession" | "notFound";
+
+// Must run inside a server action. Plays the warehouse for the visitor's own order.
+export async function takeDemoStep(orderId: string, requestId: string, step: DemoStep): Promise<DemoStepResult> {
+  const token = await currentDemoSessionToken();
+
+  if (!token) {
+    return "noSession";
+  }
+
+  const response = await fetch(new URL(`/api/customer/orders/${encodeURIComponent(orderId)}/demo-steps`, apiBaseUrl), {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `DemoSession ${token}` },
+    body: JSON.stringify({ requestId, step }),
+    cache: "no-store",
+  });
+
+  if (response.ok) {
+    return "taken";
+  }
+
+  if (response.status === 401) {
+    return "noSession";
+  }
+
+  if (response.status === 404) {
+    return "notFound";
+  }
+
+  // 409: the order has moved on, or isn't ready yet. 429: too many requests.
+  if (response.status === 409 || response.status === 429) {
+    return "rejected";
+  }
+
+  throw new Error(`Moving the order along failed with status ${response.status}.`);
 }
 
 export const returnStateLabels: Record<CustomerReturnState, string> = {
