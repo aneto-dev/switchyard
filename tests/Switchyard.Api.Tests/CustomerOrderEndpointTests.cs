@@ -36,7 +36,7 @@ public sealed class CustomerOrderEndpointTests
         using var timeline = await SendAsync(client, alice, $"/api/customer/orders/{aliceFirst:D}/timeline", cancellationToken);
         using var foreignTimeline = await SendAsync(client, bob, $"/api/customer/orders/{aliceFirst:D}/timeline", cancellationToken);
         Assert.Matches(
-            """^\{"steps":\[\{"step":"OrderPlaced","status":"Done","occurredAtUtc":"[^"]+"\},\{"step":"StockReserved","status":"InProgress","occurredAtUtc":null\}\]\}$""",
+            """^\{"steps":\[\{"step":"OrderPlaced","status":"Done","occurredAtUtc":"[^"]+"\},\{"step":"StockReserved","status":"InProgress","occurredAtUtc":null\}\],"nextDemoStep":null\}$""",
             await timeline.Content.ReadAsStringAsync(cancellationToken));
         Assert.Equal(HttpStatusCode.NotFound, foreignTimeline.StatusCode);
 

@@ -81,6 +81,7 @@ builder.Services.AddAuthentication(DemoSessionAuthenticationHandler.SchemeName)
 builder.Services.AddAuthorization();
 var operationsAccessEnabled = builder.Services.AddOperationsAccess(builder.Configuration, builder.Environment);
 builder.Services.AddPublicDemoRateLimits();
+builder.Services.AddOptions<DemoOrderStepOptions>().BindConfiguration(DemoOrderStepOptions.SectionName);
 
 builder.Services.AddOptions<CatalogueDatabaseOptions>()
                 .Configure<IConfiguration>((options, configuration) =>
@@ -173,6 +174,11 @@ app.MapDemoSessionEndpoints();
 app.MapCatalogueEndpoints();
 app.MapCheckoutEndpoints();
 app.MapCustomerOrderEndpoints();
+
+if (app.Services.GetRequiredService<IOptions<DemoOrderStepOptions>>().Value.Enabled)
+{
+    app.MapDemoOrderStepEndpoints();
+}
 
 // Without a way to authenticate operators the operations endpoints do not exist.
 if (operationsAccessEnabled)

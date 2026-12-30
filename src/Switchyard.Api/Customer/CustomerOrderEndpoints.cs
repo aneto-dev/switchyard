@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.Extensions.Options;
 using Switchyard.Api.Access;
 using Switchyard.Fulfilment.Application.Cancellations;
 using Switchyard.Fulfilment.Application.Operations;
@@ -52,7 +53,9 @@ public sealed record CustomerCancellationResponse(bool Replayed);
 
 public sealed record CustomerCancellationRejectedResponse(string Reason);
 
-public sealed record CustomerOrderTimelineResponse(IReadOnlyList<CustomerTimelineEntryResponse> Steps);
+// NextDemoStep is the step the visitor may take in the warehouse's place, when the demo allows it.
+public sealed record CustomerOrderTimelineResponse(
+    IReadOnlyList<CustomerTimelineEntryResponse> Steps, string? NextDemoStep);
 
 public sealed record CustomerTimelineEntryResponse(string Step, string Status, DateTimeOffset? OccurredAtUtc);
 
@@ -171,7 +174,8 @@ public static class CustomerOrderEndpoints
     // curated steps.
     private static async Task<Results<Ok<CustomerOrderTimelineResponse>, NotFound>> GetTimelineAsync(
         Guid orderId, ClaimsPrincipal user, ICustomerOrderQueries orders, IOperationsOrderQueries placement,
-        IOperationsFulfilmentQueries fulfilment, IOperationsReturnsQueries returns, CancellationToken cancellationToken)
+        IOperationsFulfilmentQueries fulfilment, IOperationsReturnsQueries returns,
+        IOptions<DemoOrderStepOptions> demoSteps, CancellationToken cancellationToken)
     {
         if (await orders.GetAsync(OwnerOf(user), orderId, cancellationToken) is null ||
             await placement.GetAsync(orderId, cancellationToken) is not { } order)
@@ -179,15 +183,18 @@ public static class CustomerOrderEndpoints
             return TypedResults.NotFound();
         }
 
-        var steps = CustomerOrderTimeline.Build(
-            order,
-            await fulfilment.GetByOrderIdAsync(orderId, cancellationToken),
-            await returns.GetByOrderIdAsync(orderId, cancellationToken));
+        var fulfilmentView = await fulfilment.GetByOrderIdAsync(orderId, cancellationToken);
+        var returnsView = await returns.GetByOrderIdAsync(orderId, cancellationToken);
+        var steps = CustomerOrderTimeline.Build(order, fulfilmentView, returnsView);
+        var next = demoSteps.Value.Enabled && order.Status == OrderStatus.Confirmed
+            ? DemoOrderSteps.Next(fulfilmentView, returnsView)
+            : null;
 
         return TypedResults.Ok(new CustomerOrderTimelineResponse(
             steps.Select(entry => new CustomerTimelineEntryResponse(
                              entry.Step.ToString(), entry.Status.ToString(), entry.OccurredAtUtc))
-                 .ToArray()));
+                 .ToArray(),
+            next?.Step.ToString()));
     }
 
     // The whole order is cancelled while nothing has been prepared. Fulfilment takes the decision
@@ -387,7 +394,7 @@ public static class CustomerOrderEndpoints
     private static Conflict<CustomerReturnRejectedResponse> Rejected(string reason) =>
         TypedResults.Conflict(new CustomerReturnRejectedResponse(reason));
 
-    private static OrderOwner OwnerOf(ClaimsPrincipal user) =>
+    internal static OrderOwner OwnerOf(ClaimsPrincipal user) =>
         new(user.FindFirstValue(DemoSessionAuthenticationHandler.OwnerClaimType)
             ?? throw new InvalidOperationException("Customer endpoints require an authenticated owner."));
 }

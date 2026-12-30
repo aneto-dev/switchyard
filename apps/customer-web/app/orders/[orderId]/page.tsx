@@ -171,7 +171,15 @@ export default async function MyOrderPage({ params, searchParams }: { params: Pa
         </section>
       ) : null}
 
-      {timeline.kind === "ok" ? <OrderTimeline steps={timeline.value.steps} /> : null}
+      {timeline.kind === "ok" ? (
+        <OrderTimeline
+          orderId={order.orderId}
+          timeline={timeline.value}
+          stepRejected={notice === "step-rejected"}
+          // Returns hears about a delivery through a message, so the return button appears a little later.
+          waitingForReturns={order.state === "Delivered" && !canReturn && order.returns.length === 0}
+        />
+      ) : null}
     </div>
   );
 }
