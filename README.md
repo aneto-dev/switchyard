@@ -327,6 +327,12 @@ Checkout requires a demo session, and the order records the session as its owner
 
 `POST /api/orders` accepts client-supplied names and prices, so the API only maps it in the `Development` environment, for local work and the ordering tests. Everywhere else, orders are created through `/api/checkout`. `GET /api/orders/{orderId}` reads any order without an ownership check, so it is Development-only as well; checkout's `Location` header points to the customer order instead.
 
+## Security headers
+
+Both sites send a Content-Security-Policy with a new nonce for every response (`proxy.ts`), so only the site's own scripts and styles run, and injected markup does not. The policy also stops other sites from framing the pages and limits where forms can go; operations-web allows the configured identity provider as well, because signing out ends there. The remaining headers are fixed and set in `next.config.ts`: `Strict-Transport-Security` (production builds), `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` and `Cross-Origin-Opener-Policy`.
+
+Nonces need every page to be rendered per request, which both sites already do. Avoid inline `style` attributes, because the policy blocks them.
+
 ## Ordering API
 
 Create an order (Development only, like reading one by ID; customers use `/api/checkout` and `/api/customer/orders`):

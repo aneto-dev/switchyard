@@ -188,6 +188,32 @@ test("the API's refusals are explained on both pages", async () => {
   }
 });
 
+test("pages carry the security headers and allow forms to reach only this site and the provider", async () => {
+  const browser = new Browser();
+  await browser.signIn("/orders");
+  const nonces = new Set<string>();
+
+  for (const response of [await browser.get("/orders"), await new Browser().get("/sign-in")]) {
+    const policy = response.headers.get("content-security-policy") ?? "";
+    const nonce = /script-src [^;]*'nonce-([^']+)'/.exec(policy)?.[1];
+    assert.ok(nonce);
+    nonces.add(nonce);
+
+    assert.doesNotMatch(policy, /unsafe-inline|unsafe-eval/);
+    assert.match(policy, /frame-ancestors 'none'/);
+    assert.ok(policy.includes(`form-action 'self' ${providerUrl};`));
+    assert.equal(response.headers.get("x-frame-options"), "DENY");
+    assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(response.headers.get("referrer-policy"), "same-origin");
+
+    const scripts = (await response.text()).match(/<script\b[^>]*>/gi) ?? [];
+    assert.ok(scripts.length > 0);
+    assert.ok(scripts.every((script) => script.includes(`nonce="${nonce}"`)));
+  }
+
+  assert.equal(nonces.size, 2);
+});
+
 test("a production server refuses to start without complete, secure settings", async () => {
   const signInSettings = Object.keys(environment).filter((name) => name.startsWith("SWITCHYARD_OPERATIONS_"));
   const none = Object.fromEntries(signInSettings.map((name) => [name, ""]));

@@ -26,15 +26,13 @@ export default async function SignInPage({ searchParams }: { searchParams: Searc
           Sign-in didn&apos;t complete. Please try again.
         </p>
       ) : null}
-      <form action="/auth/sign-in" method="get">
-        <input type="hidden" name="returnTo" value={returnTo} />
-        <button
-          type="submit"
-          className="w-full cursor-pointer rounded-md bg-sky-400/90 px-4 py-2 text-sm font-medium text-slate-950 hover:bg-sky-300"
-        >
-          Sign in
-        </button>
-      </form>
+      {/* A link, not a form: form-action would also apply to every redirect inside the identity provider. */}
+      <a
+        href={`/auth/sign-in?${new URLSearchParams({ returnTo })}`}
+        className="block w-full rounded-md bg-sky-400/90 px-4 py-2 text-center text-sm font-medium text-slate-950 no-underline hover:bg-sky-300"
+      >
+        Sign in
+      </a>
     </div>
   );
 }
