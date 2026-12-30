@@ -67,7 +67,7 @@ test("only scripts with this response's nonce may run", async () => {
 
     assert.doesNotMatch(policy, /unsafe-inline|unsafe-eval/);
 
-    const scripts = (await response.text()).match(/<script\b[^>]*>/g) ?? [];
+    const scripts = (await response.text()).match(/<script\b[^>]*>/gi) ?? [];
     assert.ok(scripts.length > 0);
     assert.ok(scripts.every((script) => script.includes(`nonce="${nonce}"`)), path);
   }

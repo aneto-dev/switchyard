@@ -206,7 +206,7 @@ test("pages carry the security headers and allow forms to reach only this site a
     assert.equal(response.headers.get("x-content-type-options"), "nosniff");
     assert.equal(response.headers.get("referrer-policy"), "same-origin");
 
-    const scripts = (await response.text()).match(/<script\b[^>]*>/g) ?? [];
+    const scripts = (await response.text()).match(/<script\b[^>]*>/gi) ?? [];
     assert.ok(scripts.length > 0);
     assert.ok(scripts.every((script) => script.includes(`nonce="${nonce}"`)));
   }
