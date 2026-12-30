@@ -1,5 +1,6 @@
 "use server";
 
+import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { cancelOrder, demoSteps, takeDemoStep } from "@/lib/orders-api";
 
@@ -35,6 +36,13 @@ export async function submitDemoStep(formData: FormData): Promise<void> {
 
   if (result === "noSession" || result === "notFound") {
     redirect("/orders");
+  }
+
+  // The browser ignores the new page when a redirect only adds a fragment, so stay on this address
+  // unless it still carries the notice from an earlier action.
+  if (result === "taken" && !formData.has("clearNotice")) {
+    refresh();
+    return;
   }
 
   redirect(`/orders/${orderId}${result === "taken" ? "" : "?notice=step-rejected"}#behind-the-scenes`);
