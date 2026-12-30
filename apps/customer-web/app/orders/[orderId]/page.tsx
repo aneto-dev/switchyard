@@ -175,7 +175,7 @@ export default async function MyOrderPage({ params, searchParams }: { params: Pa
         <OrderTimeline
           orderId={order.orderId}
           timeline={timeline.value}
-          stepRejected={notice === "step-rejected"}
+          notice={typeof notice === "string" ? notice : undefined}
           // Returns hears about a delivery through a message, so the return button appears a little later.
           waitingForReturns={order.state === "Delivered" && !canReturn && order.returns.length === 0}
         />

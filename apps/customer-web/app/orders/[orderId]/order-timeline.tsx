@@ -125,9 +125,9 @@ function title({ step, status }: TimelineEntry): string {
   return status === "Done" ? done : status === "Problem" ? (problem ?? done) : pending;
 }
 
-type Props = { orderId: string; timeline: OrderTimelineView; stepRejected: boolean; waitingForReturns: boolean };
+type Props = { orderId: string; timeline: OrderTimelineView; notice?: string; waitingForReturns: boolean };
 
-export function OrderTimeline({ orderId, timeline: { steps, nextDemoStep }, stepRejected, waitingForReturns }: Props) {
+export function OrderTimeline({ orderId, timeline: { steps, nextDemoStep }, notice, waitingForReturns }: Props) {
   const working = waitingForReturns || steps.some((entry) => entry.status === "InProgress");
 
   return (
@@ -139,7 +139,7 @@ export function OrderTimeline({ orderId, timeline: { steps, nextDemoStep }, step
           messages.
         </p>
       </div>
-      {stepRejected ? (
+      {notice === "step-rejected" ? (
         <p role="alert" className="rounded-md border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-sm text-amber-100">
           That step didn&apos;t go through. The order may have moved on already, so check where it is now.
         </p>
@@ -151,6 +151,7 @@ export function OrderTimeline({ orderId, timeline: { steps, nextDemoStep }, step
         >
           <input type="hidden" name="orderId" value={orderId} />
           <input type="hidden" name="step" value={nextDemoStep} />
+          {notice ? <input type="hidden" name="clearNotice" value="true" /> : null}
           {/* A fresh request ID per render: submitting this form twice acts only once. */}
           <input type="hidden" name="requestId" value={crypto.randomUUID()} />
           <div className="min-w-60 flex-1 leading-6">
